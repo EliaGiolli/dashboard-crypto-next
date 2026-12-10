@@ -614,7 +614,21 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
     figures are in, which was otherwise only implied by the currency symbol. Unit-tested via
     `getByRole('table', { name })`
 - [x] `About.tsx` / `ChartView.tsx` — navigation as `<Button onClick={() => router.push('/crypto')}>`. A button is not a link: no middle-click, no open-in-new-tab, announced as "button". Both are now `<Link>` styled with `buttonVariants()` and are server components *(done in Phase 3)*
-- [ ] `error.tsx` / `crypto/error.tsx` — `text-slate-200` and `text-red-400` on `bg-red-200` both fail WCAG AA contrast; error text should be in an `aria-live`/`role="alert"` region
+- [x] `error.tsx` / `crypto/error.tsx` — `text-slate-200` and `text-red-400` on `bg-red-200` both fail WCAG AA contrast; error text should be in an `aria-live`/`role="alert"` region
+  - The two files were identical; both now render `shared/ui/ErrorFallback.tsx`. `crypto/error.tsx`
+    stays as its own boundary so an error keeps the `/crypto` layout (sidebar) usable
+  - Contrast, measured: heading 2.60 → **7.60**, message 1.91 → **13.37**, base text 1.17 → gone
+    (red-800 / slate-800 / slate-600 on red-50; button white on red-600 already 4.83)
+  - Heading and message in a `role="alert"` region; "Riprova" kept outside it so it is not read as
+    part of the announcement. Icon and emoji `aria-hidden`
+  - **Fixed Italian message instead of `error.message`**: in production Next swaps Server Component
+    errors for a generic English sentence, in dev the raw text ("CoinGecko request failed…") means
+    nothing to a user, and either would be read with Italian pronunciation under `lang="it"`. The
+    full error still goes to the console; the digest is shown to match a report to the server log
+  - Verified in a browser against a production build with CoinGecko unreachable: the alert region,
+    message and digest render inside the `/crypto` layout; computed colours match. Unit-tested
+- [ ] **Found while verifying:** the footer's GitHub and Twitter icon links have **no accessible
+      name** (the snapshot lists them as bare `link`). Needs an `aria-label` each
 - [x] Charts — Recharts output is inert to assistive tech. Each container is now `role="img"` with a meaningful `aria-label` *(done in Phase 3)*; **pairing the `/crypto` charts with the table as a text alternative is still to do**
 
 ---
