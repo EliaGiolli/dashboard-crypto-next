@@ -685,7 +685,7 @@ integration suites are written against the final database.
 
 ### Code
 
-- [ ] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
+- [x] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
       runtime). Models need no change: every type and constraint maps directly
 - [ ] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
       run migrations; locally there is no pooler). Replaces Prisma 6's `directUrl`, since this
@@ -762,7 +762,7 @@ One branch and one PR per phase (or per coherent group of phases), each merged i
 | 3 | #2 `refactor/phase-3-server-data` |
 | 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
 | 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
-| 7 | *next — new branch from `main`* |
+| 7 | `feat/phase-7-postgres` (open) |
 
 For each phase:
 
