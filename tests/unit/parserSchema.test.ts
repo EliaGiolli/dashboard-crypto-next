@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BUILD_PLACEHOLDERS,
   DEFAULT_COINGECKO_API_URL,
   envSchema,
   vercelDeploymentUrl,
@@ -113,6 +114,35 @@ describe('withPlatformDefaults', () => {
   it('leaves the environment alone off Vercel, so a missing URL still fails', () => {
     const { BETTER_AUTH_URL: _omitted, ...rest } = valid
     expect(envSchema.safeParse(withPlatformDefaults(rest)).success).toBe(false)
+  })
+
+  it('lets `next build` on Vercel pass with no variables set at all', () => {
+    const result = envSchema.safeParse(
+      withPlatformDefaults({
+        NEXT_PHASE: 'phase-production-build',
+        VERCEL_ENV: 'production',
+        VERCEL_PROJECT_PRODUCTION_URL: 'nexcoin.vercel.app',
+      })
+    )
+    expect(result.success).toBe(true)
+  })
+
+  it('uses build placeholders only during the build, never at runtime', () => {
+    const runtime = withPlatformDefaults({ VERCEL_ENV: 'production' })
+    expect(runtime.BETTER_AUTH_SECRET).toBeUndefined()
+    expect(runtime.DATABASE_URL).toBeUndefined()
+    expect(envSchema.safeParse(runtime).success).toBe(false)
+  })
+
+  it('never replaces a real secret with a placeholder, even during the build', () => {
+    const resolved = withPlatformDefaults({
+      NEXT_PHASE: 'phase-production-build',
+      BETTER_AUTH_SECRET: 'a'.repeat(40),
+      DATABASE_URL: 'postgres://real',
+    })
+    expect(resolved.BETTER_AUTH_SECRET).toBe('a'.repeat(40))
+    expect(resolved.DATABASE_URL).toBe('postgres://real')
+    expect(resolved.BETTER_AUTH_SECRET).not.toBe(BUILD_PLACEHOLDERS.BETTER_AUTH_SECRET)
   })
 
   it('makes a Vercel build valid with only the two real secrets set', () => {

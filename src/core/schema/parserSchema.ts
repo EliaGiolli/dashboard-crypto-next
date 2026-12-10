@@ -61,18 +61,53 @@ export function vercelDeploymentUrl(raw: RawEnv): string | undefined {
   return host ? `https://${host}` : undefined
 }
 
+/** Set by `next build` before it collects page data (`PHASE_PRODUCTION_BUILD`). */
+const NEXT_BUILD_PHASE = 'phase-production-build'
+
 /**
- * What `envSchema` is parsed against: the raw environment, with
- * `BETTER_AUTH_URL` filled in from the Vercel deployment URL when it is not
- * set explicitly. An explicit value always wins (a custom domain, say).
+ * Stand-ins used only while `next build` runs, when nothing reads them:
+ * prerendering touches neither the database (every per-user read is behind
+ * `<Suspense>` at request time) nor session signing.
  *
- * Without this, every Vercel deployment needed BETTER_AUTH_URL hand-set per
- * environment, and preview deployments, whose URL changes, could not have a
- * correct one at all.
+ * They are never used at runtime. `NEXT_PHASE` is unset when the server or a
+ * Vercel function starts, so a deployment missing the real values still
+ * fails fast with the full list of problems, instead of signing sessions
+ * with a secret anyone can read here.
+ */
+export const BUILD_PLACEHOLDERS = {
+  DATABASE_URL: 'file:./build-placeholder.db',
+  BETTER_AUTH_SECRET: 'build-placeholder-never-used-at-runtime-0000',
+} as const
+
+export function isNextBuild(raw: RawEnv): boolean {
+  return raw.NEXT_PHASE === NEXT_BUILD_PHASE
+}
+
+/**
+ * What `envSchema` is parsed against: the raw environment, plus
+ *
+ * - `BETTER_AUTH_URL` from the Vercel deployment URL when not set explicitly.
+ *   An explicit value always wins (a custom domain, say). Without this every
+ *   Vercel environment needed it hand-set, and previews, whose URL changes,
+ *   could not have a correct one at all.
+ * - during `next build` only, placeholders for the two secrets, so a build
+ *   does not depend on runtime credentials. See `BUILD_PLACEHOLDERS`.
+ *
+ * Explicit values are never overridden.
  */
 export function withPlatformDefaults(raw: RawEnv): RawEnv {
-  if (raw.BETTER_AUTH_URL) return raw
+  const resolved: RawEnv = { ...raw }
 
-  const deploymentUrl = vercelDeploymentUrl(raw)
-  return deploymentUrl ? { ...raw, BETTER_AUTH_URL: deploymentUrl } : raw
+  if (!resolved.BETTER_AUTH_URL) {
+    const deploymentUrl = vercelDeploymentUrl(raw)
+    if (deploymentUrl) resolved.BETTER_AUTH_URL = deploymentUrl
+  }
+
+  if (isNextBuild(raw)) {
+    for (const [key, placeholder] of Object.entries(BUILD_PLACEHOLDERS)) {
+      if (!resolved[key]) resolved[key] = placeholder
+    }
+  }
+
+  return resolved
 }

@@ -713,7 +713,16 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **Eli
   - Verified by simulating a Vercel preview build: with nothing set, only `BETTER_AUTH_SECRET` and
     `DATABASE_URL` are reported; with those two, the build passes and robots.txt carries the
     deployment URL
-- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and Preview)
+- [x] **`next build` no longer needs any variable.** During the build only (`NEXT_PHASE ===
+      'phase-production-build'`), missing `DATABASE_URL` / `BETTER_AUTH_SECRET` get
+      `BUILD_PLACEHOLDERS`: prerendering touches neither the database nor session signing. At
+      runtime `NEXT_PHASE` is unset, so a deployment without the real values still fails fast with
+      the full list, rather than signing sessions with a public placeholder. Real values are never
+      overridden. Verified: a simulated Vercel production build with **no** variables passes; a
+      server started without the secrets answers 500 and logs exactly the two missing ones
+- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and
+      Preview). The build passes without them, but **every page returns 500 at runtime** until they
+      are set
 - [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
       filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
       fail. Production needs a hosted database (Postgres: change the Prisma provider, add the
