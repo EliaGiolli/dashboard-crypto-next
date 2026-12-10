@@ -761,8 +761,23 @@ integration suites are written against the final database.
 
 Written per-phase, consolidated here.
 
-- [ ] **Unit (`jsdom`)** — `shared/utils` formatters (`cn`, currency, percentage); chart data adapters from 3c; `features/crypto/lib` URL building and the currency param; `useAuthForm` validation via `renderHook`; client components (`FavoriteButton` optimistic flip, `AuthForm` error rendering, `AuthNavButton` both states) with `user-event`
-- [ ] **Integration (`node`)** — server actions against a throwaway Postgres schema (Phase 7): register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
+- [x] **Unit (`jsdom`)** — `shared/utils` formatters (`cn`, currency, percentage); chart data adapters from 3c; `features/crypto/lib` URL building and the currency param; `useAuthForm` validation via `renderHook`; client components (`FavoriteButton` optimistic flip, `AuthForm` error rendering, `AuthNavButton` both states) with `user-event`
+  - Most landed with their phases; this phase added `cn` (Tailwind conflict resolution) and
+    `AuthForm` (both variants, every error announced and tied to its input via
+    `aria-describedby`, server error under the password, pending button). 16 files, 123 tests
+  - **Found by the `AuthForm` test:** the form's title was shadcn's `CardTitle`, a `<div>`, so it
+    was not a heading at all. Now an `<h2>` inside it (the layout owns the `<h1>`)
+- [x] **Integration (`node`)** — server actions against a throwaway Postgres schema (Phase 7): register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
+  - New `tests/integration/auth-actions.test.ts` calls `registerAction` / `loginAction`
+    themselves (the existing file covers Better Auth's API): redirect to `/dashboard`, the cookie
+    they set resolves to the user, server-side re-validation of a direct POST, error copy, an
+    unknown email gets the same message as a wrong password. 3 files, 24 tests
+  - **Found by it: a duplicate email showed Better Auth's English message.** Sign-up throws
+    `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`; `toFormError` only matched `USER_ALREADY_EXISTS`
+  - `vitest.config.mts`: `better-auth` inlined for the integration project. Externalized, its
+    `nextCookies()` plugin loaded the real `next/headers`, `vi.mock` never applied, and every
+    cookie a sign-in set was silently dropped. Hook timeout raised to 60s (`migrate deploy` via
+    npx per file overran 10s on a cold start)
 - [ ] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
 - [ ] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
 

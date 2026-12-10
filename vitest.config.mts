@@ -11,7 +11,7 @@ export default defineConfig({
       // `server-only` throws by design when it is pulled into a client module
       // graph, and Vitest is neither graph. Stubbing it lets the node project
       // import the real `core/lib/auth` and `features/auth/lib/session`.
-      'server-only': path.resolve(__dirname, 'tests/setup/server-only.stub.ts'),
+      'server-only': path.resolve(import.meta.dirname,'tests/setup/server-only.stub.ts'),
     },
   },
   test: {
@@ -37,6 +37,14 @@ export default defineConfig({
           setupFiles: ['./tests/setup/integration.setup.ts'],
           include: ['tests/integration/**/*.test.ts'],
           fileParallelism: false,
+          // beforeAll runs `prisma migrate deploy` through npx for every
+          // file; 10s (the default) is not always enough for a cold start.
+          hookTimeout: 60_000,
+          // Better Auth's nextCookies() plugin imports next/headers from
+          // inside node_modules. Externalized, Node loads the real module and
+          // `vi.mock('next/headers')` never applies, so the cookies a sign-in
+          // sets vanish. Inlined, the test's mock receives them.
+          server: { deps: { inline: ['better-auth'] } },
         },
       },
     ],
