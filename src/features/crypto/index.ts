@@ -10,6 +10,7 @@ export {
   DEFAULT_LIMIT,
   buildMarketChartUrl,
   buildMarketsUrl,
+  classifyStatus,
   parseCurrency,
 } from './lib/endpoints'
 export { describeCoin } from './lib/coinMetadata'

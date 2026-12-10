@@ -527,9 +527,26 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
   - og:url is `/crypto/<id>`, completing the per-route og:url item above
   - Verified on a production build, as a browser and as Twitterbot: `Bitcoin (BTC) | NexCoin`,
     matching description, og/twitter titles and `og:url`
-- [ ] **Found while verifying:** an unknown id (`/crypto/some-unknown-coin`) answers **200** with
-      an indexable title — a soft 404. The page should `notFound()` when CoinGecko has no such coin.
-      Not fixed here: pre-existing, and it changes page behaviour rather than metadata
+- [x] **Found while verifying:** an unknown id (`/crypto/some-unknown-coin`) answers **200** with
+      an indexable title — a soft 404. The page should `notFound()` when CoinGecko has no such coin
+  - It was worse than a title: CoinGecko answers `404 {"error":"coin not found"}`, `fetchJson`
+    threw on it, and the page showed `crypto/error.tsx` with the raw API message and a "Riprova"
+    that could never succeed
+  - `getMarketChart` now returns `null` **only for a 404** (`classifyStatus` in `endpoints.ts`,
+    unit-tested). A 429 or 5xx still throws to `error.tsx`, so a rate limit cannot turn Bitcoin into
+    a cached "not found". `null` is a normal cached value, so a repeated bad id is not re-fetched
+  - The page calls `notFound()` on `null`, and before any request for ids that fail
+    `coinIdSchema` (now exported from the watchlist barrel; the app layer may import any feature)
+  - New `crypto/[id]/not-found.tsx`, inside the `/crypto` layout so the sidebar stays
+  - `generateMetadata` checks existence with the page's own `getMarketChart` arguments (same cache
+    entry, still one request): unknown coins get "Criptovaluta non trovata" and `noindex`
+  - **Still a 200, by design.** Under `cacheComponents` the shell streams before the lookup
+    finishes, and the status cannot change after that; Next injects `noindex` instead, which its
+    docs give as the correct soft 404. A real 404 would need a CoinGecko call in `proxy.ts` before
+    every coin page — latency on every valid page against a rate-limited API — so it was not done
+  - Verified on a production build, as a browser and as Twitterbot: `/crypto/bitcoin` renders its
+    three charts with its own title and no `noindex`; `/crypto/some-unknown-coin` and
+    `/crypto/NOT_A_SLUG!` render the not-found page, title and `noindex`
 - [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
 - [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
 - [ ] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`

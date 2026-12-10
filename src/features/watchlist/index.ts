@@ -12,6 +12,7 @@ export { FavoriteButton } from './components/FavoriteButton'
 export { FavoriteSignInLink } from './components/FavoriteSignInLink'
 export { toggleFavorite } from './actions'
 export { getWatchlist } from './lib/queries'
+export { coinIdSchema } from './lib/coin-id'
 export type {
   FavoriteButtonProps,
   FavoriteSignInLinkProps,
