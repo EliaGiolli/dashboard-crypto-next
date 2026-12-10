@@ -687,7 +687,7 @@ integration suites are written against the final database.
 
 - [x] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
       runtime). Models need no change: every type and constraint maps directly
-- [ ] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
+- [x] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
       run migrations; locally there is no pooler). Replaces Prisma 6's `directUrl`, since this
       config already overrides the CLI URL
 - [ ] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
