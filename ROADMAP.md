@@ -604,7 +604,8 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 
 ### Accessibility fixes (all verified in the current code)
 
-- [ ] `src/app/layout.tsx:30` — `<html lang="en">` while **every string in the UI is Italian**. Screen readers pick pronunciation from this. Should be `lang="it"`
+- [x] `src/app/layout.tsx:30` — `<html lang="en">` while **every string in the UI is Italian**. Screen readers pick pronunciation from this. Should be `lang="it"`
+  - Done. `global-error.tsx` (which renders its own `<html>`) was already `lang='it'`; `og:locale` is `it_IT`
 - [x] `src/app/crypto/page.tsx:7` — `aria-labelledby="main-title"` points at an id **nothing in that subtree renders**; the region has no accessible name *(done in Phase 3)*
 - [x] `TableCryptoData` — the `columns` array renders **6** `<th>` cells but the "Volume totale" `<td>` is `hidden md:table-cell`, so on mobile every body row has **5** cells against 6 headers. Hide the matching `<th>` at the same breakpoint *(done in Phase 3)*
 - [~] `TableCryptoData` — the only heading is an `<h3>` outside the table, so `/crypto` has **no `<h1>`** and heading order starts at 3. `<h1>` added and the `<h3>` promoted to `<h2>` in Phase 3; **`<caption>` still to do**
