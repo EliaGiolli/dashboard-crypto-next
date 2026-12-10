@@ -697,8 +697,16 @@ integration suites are written against the final database.
 - [x] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
       leftover `file:` URL fails fast); optional `DATABASE_URL_UNPOOLED`;
       `BUILD_PLACEHOLDERS.DATABASE_URL` becomes a `postgresql://` placeholder
-- [ ] `vercel-build` script = `prisma migrate deploy && next build`, so each production and
+- [x] `vercel-build` script = `prisma migrate deploy && next build`, so each production and
       preview deployment migrates its own Neon branch before building
+  - **Pinned in `vercel.json` (`buildCommand: npm run vercel-build`).** Vercel's docs say the
+    Next.js preset runs the `build` script; `vercel-build` taking precedence is long-standing
+    builder behaviour but no longer documented, so it is not relied on
+  - `npm run build` stays migration-free: CI and local builds never touch a database
+  - **Consequence:** a Vercel deployment with no `DATABASE_URL` now fails at build time instead of
+    building and answering 500. Connect Neon before the first preview of this branch
+  - Verified locally against the local database: "No pending migrations to apply", then a green
+    build with the same route table as before
 - [ ] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
       (`nexcoin_test`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
 - [ ] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
