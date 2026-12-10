@@ -722,8 +722,14 @@ integration suites are written against the final database.
   - `DATABASE_URL_UNPOOLED=''` for the tests: empty counts as unset, and being defined it keeps
     dotenv in `prisma.config.ts` from pulling a real direct URL in from `.env`
   - Six consecutive green runs (14 tests), no `test_*` schema left behind, `public` untouched
-- [ ] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
+- [x] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
       `DATABASE_URL`
+  - One CI database, `nexcoin_ci`, for both, the same layout as local: the integration suite works
+    in its own `test_*` schemas, and the existing "Apply migrations" step migrates `public` the way
+    `vercel-build` does on Vercel. A health check holds the job until Postgres accepts connections
+  - Docker was not running locally, so the database steps were replayed against a temporary
+    `nexcoin_ci` on the local Postgres 18 with CI's env values: 14 integration tests green, no
+    leftover schema, `init` applied to `public`. The workflow itself is proven on the first push
 - [ ] `.env.example` and local `.env`: `postgresql://postgres:<password>@localhost:5432/nexcoin_dev`
       and `TEST_DATABASE_URL`. The local password never goes in a committed file
 - [ ] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
