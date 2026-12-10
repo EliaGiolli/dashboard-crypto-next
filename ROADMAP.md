@@ -478,7 +478,7 @@ them would have meant knowingly shipping a red build or re-breaking code being r
 - [x] `Footer.tsx:40` — `new Date().getFullYear()` during render is an unstable value that **blocks prerendering** under `cacheComponents` (found by the Phase 0 trial build). Hoist to module scope *(done in Phase 3)*
 - [x] `global-error.tsx:13` — its `<html>` element has no `lang` prop at all (found by the new jsx-a11y rule) *(already fixed in the working tree; rides along with Phase 3)*
 - [x] `crypto/[id]/page.tsx:21` — redundant `role="region"` on a `<section>` that already has that implicit role *(done in Phase 3)*
-- [x] Drop `pg` — a dependency, but the datasource is SQLite and nothing imports it. Re-add it with the Postgres adapter when the production datasource switches
+- [x] Drop `pg` — a dependency, but the datasource is SQLite and nothing imports it. ~~Re-add it with the Postgres adapter when the production datasource switches~~ — not needed: Prisma 6's classic engine connects to Postgres itself; `pg` is only for the driver-adapter setup (Phase 7)
 
 ---
 
@@ -677,42 +677,81 @@ integration suites are written against the final database.
 
 ### Done by hand (outside the code)
 
-- [ ] pgAdmin 4 → local server → create empty databases `nexcoin_dev` and `nexcoin_test`
-- [ ] Vercel → Storage → create/connect a **Neon** database for Production, Preview (with "create
-      database branch for deployment" on) and Development
+- [x] pgAdmin 4 → local server → create an empty database
+  - **One database, `nexcoin-db`** (owner role `nexcoin`, with `CREATEDB` for `migrate dev`'s
+    shadow database) instead of `nexcoin_dev` + `nexcoin_test`: the integration suite gets its
+    isolation from a throwaway schema per test file, not from a second database
+- [x] Vercel → Storage → create/connect a **Neon** database for Production and Preview (with
+      "create database branch for deployment" on for Preview only)
+  - **Not Development:** `vercel env pull` would overwrite the local `.env` with a Neon URL
+  - Env var prefix left empty, so the names are exactly `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
+    The integration also sets `AWS_*`, `NEON_*`, `PG*` and `POSTGRES_*`; nothing reads them
 - [ ] Vercel → Settings → Environment Variables → `BETTER_AUTH_SECRET` (new random value, ≥32
       chars) for Production and Preview
 
 ### Code
 
-- [ ] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
+- [x] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
       runtime). Models need no change: every type and constraint maps directly
-- [ ] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
+- [x] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
       run migrations; locally there is no pooler). Replaces Prisma 6's `directUrl`, since this
       config already overrides the CLI URL
-- [ ] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
+- [x] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
       (`prisma migrate diff --from-empty --to-schema-datamodel --script`, so no shadow DB). No data
       to keep: `dev.db` was reset in Phase 2
-- [ ] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
-- [ ] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
+- [x] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
+- [x] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
       leftover `file:` URL fails fast); optional `DATABASE_URL_UNPOOLED`;
       `BUILD_PLACEHOLDERS.DATABASE_URL` becomes a `postgresql://` placeholder
-- [ ] `vercel-build` script = `prisma migrate deploy && next build`, so each production and
+- [x] `vercel-build` script = `prisma migrate deploy && next build`, so each production and
       preview deployment migrates its own Neon branch before building
-- [ ] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
-      (`nexcoin_test`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
-- [ ] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
+  - **Pinned in `vercel.json` (`buildCommand: npm run vercel-build`).** Vercel's docs say the
+    Next.js preset runs the `build` script; `vercel-build` taking precedence is long-standing
+    builder behaviour but no longer documented, so it is not relied on
+  - `npm run build` stays migration-free: CI and local builds never touch a database
+  - **Consequence:** a Vercel deployment with no `DATABASE_URL` now fails at build time instead of
+    building and answering 500. Connect Neon before the first preview of this branch
+  - Verified locally against the local database: "No pending migrations to apply", then a green
+    build with the same route table as before
+- [x] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
+      (`nexcoin-db`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
+  - **One schema per test file**, not per run: the setup file runs once per file (files run one
+    at a time). The cached Prisma singleton is cleared first so no client outlives its schema
+  - `TEST_DATABASE_URL` is required and never falls back to `DATABASE_URL` (the dev database);
+    `.env` is read with Node's built-in `process.loadEnvFile()`, no dependency
+  - `DATABASE_URL_UNPOOLED=''` for the tests: empty counts as unset, and being defined it keeps
+    dotenv in `prisma.config.ts` from pulling a real direct URL in from `.env`
+  - Six consecutive green runs (14 tests), no `test_*` schema left behind, `public` untouched
+- [x] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
       `DATABASE_URL`
-- [ ] `.env.example` and local `.env`: `postgresql://postgres:<password>@localhost:5432/nexcoin_dev`
+  - One CI database, `nexcoin_ci`, for both, the same layout as local: the integration suite works
+    in its own `test_*` schemas, and the existing "Apply migrations" step migrates `public` the way
+    `vercel-build` does on Vercel. A health check holds the job until Postgres accepts connections
+  - Docker was not running locally, so the database steps were replayed against a temporary
+    `nexcoin_ci` on the local Postgres 18 with CI's env values: 14 integration tests green, no
+    leftover schema, `init` applied to `public`. The workflow itself is proven on the first push
+- [x] `.env.example` and local `.env`: `postgresql://USER:PASSWORD@localhost:5432/nexcoin-db`
       and `TEST_DATABASE_URL`. The local password never goes in a committed file
-- [ ] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
+  - `DATABASE_URL_UNPOOLED` documented but commented out: Neon sets it on Vercel, and locally
+    there is no pooler
+  - Verified: a fresh copy of `.env.example` passes `envSchema`; `git grep` finds the local
+    password in no tracked file
+- [x] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
       classic engine)
+  - README rewritten for the post-merge state: badge, status and stack rows, Quick Start (an empty
+    local Postgres + `migrate deploy`), the three database variables, a Database section per
+    environment, the Vercel setup (Neon, `vercel-build`, no `localhost` URL), CI, test counts
+  - The `pg` note in Phase 5 is struck through with the reason rather than deleted
 
 ### Verification
 
-- [ ] `prisma migrate deploy` against `nexcoin_dev`; the five tables visible in pgAdmin
-- [ ] typecheck, lint, `npm test` against `nexcoin_test`, leaving no `test_*` schema behind
-- [ ] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
+- [x] `prisma migrate deploy` against `nexcoin-db`; the five tables present (checked with psql)
+- [x] typecheck, lint, `npm test` against `nexcoin-db`, leaving no `test_*` schema behind
+  - **This machine:** Vitest workers can die with a Node fatal "allocation failure" at ~25 MB of
+    heap when free RAM is low; it reproduces on the previous commit too. `--maxWorkers=2` is green
+- [x] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
+  - Checked by hand on localhost against `nexcoin-db`: register, login, add and remove coins from
+    the watchlist; the rows confirmed in pgAdmin
 - [ ] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch and
       sign-up works on the preview URL
 
@@ -762,7 +801,7 @@ One branch and one PR per phase (or per coherent group of phases), each merged i
 | 3 | #2 `refactor/phase-3-server-data` |
 | 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
 | 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
-| 7 | *next — new branch from `main`* |
+| 7 | `feat/phase-7-postgres` (open) |
 
 For each phase:
 
@@ -800,18 +839,20 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` authenticated as **EliaGiolli
       the full list, rather than signing sessions with a public placeholder. Real values are never
       overridden. Verified: a simulated Vercel production build with **no** variables passes; a
       server started without the secrets answers 500 and logs exactly the two missing ones
-- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and
-      Preview). The build passes without them, but **every page returns 500 at runtime** until they
-      are set. With Phase 7, Neon's integration sets `DATABASE_URL` itself
-- [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
+- [ ] **Set `BETTER_AUTH_SECRET` in the Vercel project** (Production and Preview, Sensitive).
+      Until it is set, **every page returns 500 at runtime**. `DATABASE_URL` is done: Neon's
+      integration sets it (Phase 7)
+- [x] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
       filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
-      fail. → **Phase 7**
+      fail. → **Fixed by Phase 7** (Neon)
 
 - [x] ~~`.env` does not exist~~ — generated in Phase 0 with a locally created 32-byte secret,
       alongside a committed `.env.example`
-- [ ] **`npm audit`: 6 high / 1 critical**, all transitive under Prisma (`effect`, `deepmerge-ts`)
-      plus `lodash` and `defu`. `npm audit fix --force` would *downgrade* Prisma to 6.12.0, so it was
-      left alone. Worth a look once Phase 2's Prisma work is done
+- [ ] **`npm audit`: 25 (1 low, 9 moderate, 11 high, 4 critical)** as of Phase 7 — up from 6 high /
+      1 critical. Critical: `next`, `better-auth`, `cross-spawn`, `tar`
+  - Everything except the Prisma chain has a **non-breaking** fix (`npm audit fix`)
+  - `prisma`, `@prisma/config`, `effect`, `deepmerge-ts` need **Prisma 7** (major: new client
+    generator and driver adapters), so that part is its own piece of work
 - [ ] **`NOTES/` deletion still uncommitted.** Left as intended (only `CLAUDE.md` was restored).
       The RHF note's "always validate on server" rule gets folded into `CLAUDE.md` in Phase 9;
       Phase 2 implements it regardless

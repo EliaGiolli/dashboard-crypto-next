@@ -18,7 +18,10 @@ import { prisma } from '@/core/lib/prisma'
  * goes through `core/lib/auth-client.ts` or a Server Function instead.
  */
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: 'sqlite' }),
+  // Must match `provider` in prisma/schema.prisma. The adapter uses it to pick
+  // SQL features: on 'postgresql' it can use Prisma's `mode: 'insensitive'`
+  // and native UUID/array support, which it must not emit for SQLite.
+  database: prismaAdapter(prisma, { provider: 'postgresql' }),
 
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,

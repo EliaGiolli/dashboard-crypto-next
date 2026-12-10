@@ -7,7 +7,11 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
+  // The app's runtime connection: on Vercel this is Neon's *pooled* URL.
+  // CLI commands (migrations) use the direct URL instead, chosen in
+  // prisma.config.ts, because Neon's pooler cannot run migrations.
+  //
   // Keep this line. Prisma validates the schema BEFORE applying the override
   // in prisma.config.ts, so without it every CLI command fails with
   // P1012 "Argument url is missing in data source block db".

@@ -15,7 +15,7 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io)
-[![SQLite](https://img.shields.io/badge/SQLite-dev_→_Postgres_planned-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](#️-database)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18_·_Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](#️-database)
 [![Better Auth](https://img.shields.io/badge/Better_Auth-1.7-6366F1?style=for-the-badge)](https://better-auth.com)
 [![Zod](https://img.shields.io/badge/Zod-4-3E67B1?style=for-the-badge&logo=zod&logoColor=white)](https://zod.dev)
 
@@ -27,8 +27,8 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 </div>
 
 > [!NOTE]
-> **Refactor in progress — Phases 0–6 of 9 are done.** Next up: **Phase 7**, moving the database
-> from SQLite to Postgres (Neon on Vercel), then **Phase 8**, the E2E and accessibility suites.
+> **Refactor in progress — Phases 0–7 of 9 are done.** Next up: **Phase 8**, the E2E and
+> accessibility suites, then **Phase 9**, the documentation pass.
 > This README describes **what is true on `main` today**. See [ROADMAP.md](./ROADMAP.md) for the
 > plan and every decision behind it.
 
@@ -64,9 +64,9 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 | ✅ | Favorites | `Watchlist` table, per-user `use cache` + `updateTag`, optimistic toggle | — |
 | ✅ | SEO | Per-route metadata, `og:url`, OG images, sitemap, robots, `noindex` where private | — |
 | ✅ | Accessibility | `lang="it"`, captioned tables, chart data tables, AA-contrast error pages | — |
-| ✅ | CI | GitHub Actions: lint, typecheck, unit, integration, build | — |
-| 🚧 | Database | SQLite (local only) | Postgres — Neon on Vercel, local Postgres for dev *(Phase 7)* |
-| 🚧 | Tests | 120 unit + integration | E2E and a11y suites *(Phase 8)* |
+| ✅ | CI | GitHub Actions: lint, typecheck, unit, integration, build, on a Postgres 18 service | — |
+| ✅ | Database | **PostgreSQL** — Neon on Vercel (its own database branch per preview), local Postgres for dev | — |
+| 🚧 | Tests | 127 unit + integration | E2E and a11y suites *(Phase 8)* |
 
 ---
 
@@ -78,7 +78,7 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 | 🔷 | **Language** | TypeScript 5, `strict` |
 | 🎨 | **Styling** | TailwindCSS 4 · shadcn/ui (new-york, slate) · Radix · lucide-react |
 | 🔐 | **Auth** | Better Auth 1.7 with the Prisma adapter |
-| 🗄️ | **Data** | Prisma 6 + SQLite (dev) — Postgres in Phase 7 |
+| 🗄️ | **Data** | Prisma 6 + PostgreSQL — Neon on Vercel, Postgres 18 locally and in CI |
 | ✅ | **Validation** | Zod 4 — forms *and* environment |
 | 📊 | **Charts** | Recharts · Motion |
 | 🖼️ | **Social images** | `next/og` `ImageResponse` |
@@ -218,15 +218,16 @@ Email and password through [Better Auth](https://better-auth.com), with the Pris
 
 ## ⚡ Quick Start
 
-**Requirements:** Node.js **22+** (Vitest 5 needs it; developed on 24.x), npm.
+**Requirements:** Node.js **22+** (Vitest 5 needs it; developed on 24.x), npm, and a local
+**PostgreSQL** (developed on 18) with an **empty** database for the app, e.g. created in pgAdmin.
 
 ```bash
 git clone https://github.com/EliaGiolli/dashboard-crypto-next.git
 cd dashboard-crypto-next
 
 npm install                       # postinstall runs `prisma generate`
-cp .env.example .env              # then fill in the values
-npx prisma migrate dev            # create dev.db with the current schema
+cp .env.example .env              # then fill in the values (DATABASE_URL → your database)
+npx prisma migrate deploy         # create the tables from the committed migrations
 
 npm run dev
 ```
@@ -247,7 +248,9 @@ once rather than surfacing an `undefined` later.
 
 | | Variable | Required | Purpose |
 |---|---|---|---|
-| 🗄️ | `DATABASE_URL` | At runtime | Prisma connection string — `file:./dev.db` today, Postgres from Phase 7 |
+| 🗄️ | `DATABASE_URL` | At runtime | Postgres connection string (`postgres://` or `postgresql://`; a leftover `file:` URL is rejected). **Set by Neon on Vercel** (pooled) |
+| 🔀 | `DATABASE_URL_UNPOOLED` | No | Neon's direct URL, used by the Prisma CLI for migrations. Set by Neon on Vercel; unset locally |
+| 🧪 | `TEST_DATABASE_URL` | For integration tests | A Postgres database the suite may create and drop schemas in. Never falls back to `DATABASE_URL` |
 | 🔑 | `BETTER_AUTH_SECRET` | At runtime | Session signing secret, ≥32 chars — `openssl rand -base64 32` |
 | 🌐 | `BETTER_AUTH_URL` | Locally / in CI | The app's public origin (auth, `metadataBase`, sitemap, robots). **Derived on Vercel** when unset; set it only for a custom domain |
 | 📈 | `COINGECKO_API_URL` | No | CoinGecko REST base, no trailing slash. Defaults to the public API. Server-side only |
@@ -263,23 +266,30 @@ with a public placeholder.
 
 ```bash
 npx prisma generate                 # regenerate the client into src/core/generated
-npx prisma migrate dev --name x     # create + apply a migration
+npx prisma migrate deploy           # apply the committed migrations
+npx prisma migrate dev --name x     # create + apply a new migration after a schema edit
 npx prisma studio                   # browse the data
 ```
 
 The Prisma client is **generated build output** and is gitignored; `postinstall` regenerates it, so
 a fresh clone works without extra steps.
 
-`prisma.config.ts` reads `DATABASE_URL` from the environment, which is what lets the integration
-suite point the CLI at a throwaway `test.db` instead of `dev.db`.
+| | Where | Database |
+|---|---|---|
+| 💻 | **Local** | Your own Postgres. Create the database empty; every table comes from the migrations |
+| 🧪 | **Tests & CI** | `TEST_DATABASE_URL` — each integration test file migrates and then drops its own `test_<random>` schema, so the dev database is safe to use. CI runs a `postgres:18` service |
+| ▲ | **Vercel** | **Neon**, attached through Vercel → Storage. Production uses the main database; each preview gets its own database branch |
+
+`prisma.config.ts` runs the CLI on `DATABASE_URL_UNPOOLED` when it is set, else `DATABASE_URL`:
+Neon's pooled URL cannot run migrations, and locally there is no pooler. The running app always
+uses `DATABASE_URL`.
 
 **Models:** `User`, `Session`, `Account`, `Verification` (Better Auth core) and `Watchlist`
 (`@@unique([userId, coinId])`, cascading from `User`).
 
-> [!IMPORTANT]
-> **SQLite is local-only.** Vercel's functions run on a read-only, per-instance filesystem, so a
-> SQLite file cannot persist there. **Phase 7** moves to Postgres: **Neon** for production and
-> previews (attached through Vercel → Storage), and a local Postgres for development and tests.
+> [!TIP]
+> `migrate dev` needs a temporary "shadow" database, so the local Postgres role needs the
+> `CREATEDB` attribute. `migrate deploy` does not.
 
 ---
 
@@ -287,13 +297,15 @@ suite point the CLI at a throwaway `test.db` instead of `dev.db`.
 
 | | What | Needs |
 |---|---|---|
-| 🏗️ | **Build** | Nothing — `next build` runs with no variables set |
-| 🚀 | **Runtime** | `BETTER_AUTH_SECRET` and `DATABASE_URL` in Project → Settings → Environment Variables (Production and Preview). Until they are set, **every page returns 500** |
+| 🗄️ | **Database** | Neon, attached through Vercel → Storage for Production and Preview, with "Create database branch for deployment" on for Preview. It sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`; leave the env var prefix empty so those are the names |
+| 🏗️ | **Build** | `npm run vercel-build` (pinned in [`vercel.json`](./vercel.json)): `prisma migrate deploy`, then `next build`. Each deployment migrates its own database first, so a deployment with no database **fails at build** |
+| 🚀 | **Runtime** | `BETTER_AUTH_SECRET` in Project → Settings → Environment Variables (Production and Preview, Sensitive). A new value, not your local one |
 | 🌐 | **URL** | Automatic: production uses the project domain, previews their branch URL |
 
 > [!WARNING]
-> Until Phase 7, a deployment serves the market pages but **sign-up, sign-in and the watchlist
-> fail**, because there is no persistent database on Vercel.
+> Do not add a `localhost` `DATABASE_URL` in Vercel: there, `localhost` is the function itself,
+> not your machine. A hand-made `DATABASE_URL` also makes Neon's integration fail with "Failed to
+> set environment variables": delete it before connecting Neon.
 
 ---
 
@@ -302,7 +314,8 @@ suite point the CLI at a throwaway `test.db` instead of `dev.db`.
 | | Script | Does |
 |---|---|---|
 | 🔥 | `npm run dev` | Dev server (Turbopack is the default in Next 16 — no flag needed) |
-| 📦 | `npm run build` / `start` | Production build / serve |
+| 📦 | `npm run build` / `start` | Production build / serve. Touches no database |
+| ▲ | `npm run vercel-build` | `prisma migrate deploy && next build` — what Vercel runs |
 | 🧹 | `npm run lint` | ESLint — Next rules, jsx-a11y, and the architecture boundaries |
 | 🔎 | `npm run typecheck` | `tsc --noEmit` (run `npx next typegen` first on a fresh clone) |
 | 🧪 | `npm test` | Vitest, unit + integration |
@@ -311,8 +324,8 @@ suite point the CLI at a throwaway `test.db` instead of `dev.db`.
 | 🚦 | `npm run test:all` | Everything, in order |
 
 **CI** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs lint, `next typegen`,
-typecheck, unit tests, integration tests and a production build on every push to `main` and every
-pull request.
+typecheck, unit tests, integration tests, `prisma migrate deploy` and a production build on every
+push to `main` and every pull request, against a throwaway `postgres:18` service container.
 
 ---
 
@@ -323,13 +336,14 @@ Three tiers, because they cover genuinely different things:
 | | Tier | Runner | Covers |
 |---|---|---|---|
 | 🧩 | **Unit** | Vitest + jsdom | Pure functions, hooks, client components, sync server components |
-| 🔌 | **Integration** | Vitest + node | Server Functions against a throwaway `test.db`, never `dev.db` |
+| 🔌 | **Integration** | Vitest + node | Server Functions against real Postgres, in a throwaway schema per test file |
 | 🎭 | **E2E / a11y** | Playwright + axe | Async Server Components, streaming, route protection, full user flows |
 
-**Written so far — 120 tests in 16 files** (106 unit, 14 integration):
+**Written so far — 127 tests in 16 files** (113 unit, 14 integration):
 
-- **Environment** — the schema, the CoinGecko default, the Vercel-derived URL and the
-  build-only placeholders, including that they never apply at runtime.
+- **Environment** — the schema (including that a leftover SQLite URL is rejected), the CoinGecko
+  default, the Vercel-derived URL and the build-only placeholders, including that they never apply
+  at runtime.
 - **Market data** — CoinGecko URLs and the currency param, the 404-vs-outage classifier, chart
   adapters and series summaries, coin metadata wording.
 - **SEO** — `pageMetadata()` (titles, `og:url`, share images), sitemap entries and base paths.
@@ -362,13 +376,13 @@ The E2E and accessibility suites are configured but empty — they land in **Pha
 
 Tracked in [ROADMAP.md](./ROADMAP.md).
 
-- **No persistent database on Vercel** — SQLite only works locally. Fixed by Phase 7.
 - **Placeholder social links** — the footer's GitHub and Twitter icons point to the bare
   `github.com` / `twitter.com`.
 - **E2E and accessibility suites are empty** — Playwright and axe are configured; the specs come in
   Phase 8.
-- **`npm audit`** reports transitive vulnerabilities under Prisma; `npm audit fix --force` would
-  downgrade Prisma, so they are left until the Prisma work in Phase 7.
+- **`npm audit`** reports 25 vulnerabilities (4 critical, including `next` and `better-auth`). All
+  but the Prisma chain have non-breaking fixes; `prisma` itself, `@prisma/config`, `effect` and
+  `deepmerge-ts` need the major upgrade to Prisma 7.
 
 ---
 

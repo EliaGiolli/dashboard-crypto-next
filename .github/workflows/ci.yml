@@ -14,9 +14,12 @@ permissions:
   contents: read
 
 # src/core/config/envParser.ts validates these at startup, so `next build`
-# needs them. They are CI-only placeholders, not real secrets.
+# needs them. They are CI-only placeholders, not real secrets: the database
+# is the throwaway `postgres` service below, which disappears with the job.
 env:
-  DATABASE_URL: file:./ci.db
+  DATABASE_URL: postgresql://nexcoin:nexcoin@localhost:5432/nexcoin_ci
+  # Integration tests create and drop their own test_<random> schema in it.
+  TEST_DATABASE_URL: postgresql://nexcoin:nexcoin@localhost:5432/nexcoin_ci
   COINGECKO_API_URL: https://api.coingecko.com/api/v3
   BETTER_AUTH_SECRET: ci-only-placeholder-secret-at-least-32-chars
   BETTER_AUTH_URL: http://localhost:3000
@@ -27,6 +30,24 @@ jobs:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    # Same major version as local development. The health check makes the
+    # job wait until Postgres accepts connections before the first step.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nexcoin
+          POSTGRES_PASSWORD: nexcoin
+          POSTGRES_DB: nexcoin_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexcoin -d nexcoin_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -53,10 +74,13 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
-      # Uses its own throwaway prisma/test.db (see tests/setup/integration.setup.ts).
+      # One throwaway schema per test file in TEST_DATABASE_URL, dropped
+      # afterwards (see tests/setup/integration.setup.ts).
       - name: Integration tests
         run: npm run test:integration
 
+      # Into the empty `public` schema, as `vercel-build` does on every Vercel
+      # deployment: proves the committed migrations apply to a fresh database.
       - name: Apply migrations
         run: npx prisma migrate deploy
 

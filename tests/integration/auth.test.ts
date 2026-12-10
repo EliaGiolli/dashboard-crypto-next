@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 // Better Auth's `nextCookies()` plugin writes through next/headers, and
 // `auth.api.*` takes a Headers object. Neither exists outside a Next request,
 // so both are stubbed; everything below this line is the real library talking
-// to a real (throwaway) SQLite file.
+// to a real throwaway Postgres schema (see tests/setup/integration.setup.ts).
 vi.mock('next/headers', () => ({
   headers: async () => new Headers(),
   cookies: async () => ({
@@ -37,8 +37,8 @@ afterEach(async () => {
 })
 
 afterAll(async () => {
-  // Windows will not delete an open SQLite file, and the global teardown
-  // removes test.db right after this.
+  // The setup file drops this file's schema right after this, and a held
+  // connection would make that DROP SCHEMA wait.
   await prisma.$disconnect()
 })
 

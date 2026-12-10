@@ -3,6 +3,14 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+// Used only when neither variable is set. `prisma generate` (postinstall)
+// needs no database, so a fresh clone or a CI install without .env must not
+// fail here. A command that does connect never reaches this host: the
+// schema's env("DATABASE_URL") check stops it first with "Environment variable
+// not found: DATABASE_URL". It used to fall back to
+// "file:./dev.db", which would now silently point a Postgres schema at SQLite.
+const MISSING_URL = "postgresql://set-DATABASE_URL@unset.invalid:5432/unset";
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -10,15 +18,20 @@ export default defineConfig({
   },
   engine: "classic",
   datasource: {
-    // The single source of the connection string for every CLI command.
-    // Prisma strips the `url` line out of the schema when a config supplies
-    // one, so this is not a duplicate of it — it is the only copy.
+    // The connection string for every CLI command (migrate, studio, db
+    // pull...). The running app does not read this: Prisma Client uses the
+    // schema's env("DATABASE_URL").
     //
-    // It was hardcoded to "file:./dev.db", which silently overrode
-    // env("DATABASE_URL"). Reading the environment first is what lets the
-    // integration suite point the CLI at a throwaway test.db; dotenv above
-    // fills it in from .env for normal use, and does not override a value
-    // that is already set.
-    url: process.env.DATABASE_URL ?? "file:./dev.db",
+    // DATABASE_URL_UNPOOLED first: on Vercel, Neon's integration sets
+    // DATABASE_URL to its PgBouncer pooler, which cannot run migrations
+    // (they need session-level advisory locks), and DATABASE_URL_UNPOOLED
+    // to the direct host. Locally there is no pooler, so only DATABASE_URL
+    // is set and the CLI uses it.
+    //
+    // dotenv above fills both in from .env and never overrides a value that
+    // is already set, which is how the integration suite points the CLI at
+    // its throwaway schema.
+    // `||`, not `??`: an empty value (DATABASE_URL_UNPOOLED="") counts as unset.
+    url: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || MISSING_URL,
   },
 });
