@@ -702,6 +702,23 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **Eli
 
 ## Open items
 
+- [x] **Vercel builds failed on `main` too:** the project had no environment variables, and every
+      one of the four was required at build time. This PR made it fail earlier (the root layout now
+      reads the site URL), not newly
+  - `COINGECKO_API_URL` now defaults to the public API: not a secret, identical everywhere
+  - `BETTER_AUTH_URL` is derived on Vercel from its system variables when unset
+    (`withPlatformDefaults`): production → `VERCEL_PROJECT_PRODUCTION_URL`, preview → branch URL,
+    else deployment URL. An explicit value (custom domain) always wins; off Vercel it is still
+    required. Better Auth's server does not read `VERCEL_URL` itself
+  - Verified by simulating a Vercel preview build: with nothing set, only `BETTER_AUTH_SECRET` and
+    `DATABASE_URL` are reported; with those two, the build passes and robots.txt carries the
+    deployment URL
+- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and Preview)
+- [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
+      filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
+      fail. Production needs a hosted database (Postgres: change the Prisma provider, add the
+      adapter, re-create migrations)
+
 - [x] ~~`.env` does not exist~~ — generated in Phase 0 with a locally created 32-byte secret,
       alongside a committed `.env.example`
 - [ ] **`npm audit`: 6 high / 1 critical**, all transitive under Prisma (`effect`, `deepmerge-ts`)

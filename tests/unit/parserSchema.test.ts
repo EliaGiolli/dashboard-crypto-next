@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { envSchema } from '@/core/schema/parserSchema'
+import {
+  DEFAULT_COINGECKO_API_URL,
+  envSchema,
+  vercelDeploymentUrl,
+  withPlatformDefaults,
+} from '@/core/schema/parserSchema'
 
 const valid = {
   NODE_ENV: 'development',
@@ -48,5 +53,77 @@ describe('envSchema', () => {
     if (!result.success) {
       expect(result.error.issues.length).toBeGreaterThanOrEqual(4)
     }
+  })
+})
+
+describe('COINGECKO_API_URL default', () => {
+  it('falls back to the public API when unset', () => {
+    const { COINGECKO_API_URL: _omitted, ...withoutCoinGecko } = valid
+    expect(envSchema.parse(withoutCoinGecko).COINGECKO_API_URL).toBe(
+      DEFAULT_COINGECKO_API_URL
+    )
+  })
+})
+
+describe('vercelDeploymentUrl', () => {
+  const vercel = {
+    VERCEL_PROJECT_PRODUCTION_URL: 'nexcoin.vercel.app',
+    VERCEL_BRANCH_URL: 'nexcoin-git-feature-team.vercel.app',
+    VERCEL_URL: 'nexcoin-abc123-team.vercel.app',
+  }
+
+  it('uses the stable project domain in production', () => {
+    expect(vercelDeploymentUrl({ ...vercel, VERCEL_ENV: 'production' })).toBe(
+      'https://nexcoin.vercel.app'
+    )
+  })
+
+  it("uses a preview's branch URL, which survives new pushes", () => {
+    expect(vercelDeploymentUrl({ ...vercel, VERCEL_ENV: 'preview' })).toBe(
+      'https://nexcoin-git-feature-team.vercel.app'
+    )
+  })
+
+  it('falls back to the per-deployment URL without a branch URL', () => {
+    expect(
+      vercelDeploymentUrl({ VERCEL_ENV: 'preview', VERCEL_URL: vercel.VERCEL_URL })
+    ).toBe('https://nexcoin-abc123-team.vercel.app')
+  })
+
+  it('is undefined off Vercel', () => {
+    expect(vercelDeploymentUrl({})).toBeUndefined()
+  })
+})
+
+describe('withPlatformDefaults', () => {
+  it('fills BETTER_AUTH_URL from the Vercel deployment when unset', () => {
+    const raw = { VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'nexcoin.vercel.app' }
+    expect(withPlatformDefaults(raw).BETTER_AUTH_URL).toBe('https://nexcoin.vercel.app')
+  })
+
+  it('never overrides an explicit BETTER_AUTH_URL (e.g. a custom domain)', () => {
+    const raw = {
+      BETTER_AUTH_URL: 'https://nexcoin.it',
+      VERCEL_ENV: 'production',
+      VERCEL_PROJECT_PRODUCTION_URL: 'nexcoin.vercel.app',
+    }
+    expect(withPlatformDefaults(raw).BETTER_AUTH_URL).toBe('https://nexcoin.it')
+  })
+
+  it('leaves the environment alone off Vercel, so a missing URL still fails', () => {
+    const { BETTER_AUTH_URL: _omitted, ...rest } = valid
+    expect(envSchema.safeParse(withPlatformDefaults(rest)).success).toBe(false)
+  })
+
+  it('makes a Vercel build valid with only the two real secrets set', () => {
+    const result = envSchema.safeParse(
+      withPlatformDefaults({
+        DATABASE_URL: 'file:./dev.db',
+        BETTER_AUTH_SECRET: 'a'.repeat(32),
+        VERCEL_ENV: 'preview',
+        VERCEL_URL: 'nexcoin-abc123-team.vercel.app',
+      })
+    )
+    expect(result.success).toBe(true)
   })
 })
