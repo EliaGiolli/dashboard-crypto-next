@@ -1,8 +1,21 @@
+import type { Metadata } from 'next'
 import Link from "next/link"
 import React, { Suspense } from 'react'
 
+import { NOINDEX_ROBOTS } from '@/core/config/siteMetadata'
+
 import { getCurrentUser } from '@/features/auth'
 import { Button } from '@/shared/ui/button'
+
+/**
+ * On the layout rather than each page, so every route under `/auth` —
+ * including any added later — is `noindex` without having to remember it.
+ * The pages' own metadata sets no `robots`, so this survives the shallow
+ * merge.
+ */
+export const metadata: Metadata = {
+  robots: NOINDEX_ROBOTS,
+}
 
 /**
  * The CTA is the only part of this layout that depends on the session, so it

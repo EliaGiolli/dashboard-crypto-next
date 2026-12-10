@@ -588,7 +588,19 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 - [x] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
   - Honoured in `crypto/[id]/opengraph-image.tsx`, which awaits `params`; no `generateSitemaps` or
     `generateImageMetadata` in use, so nothing else is affected
-- [ ] `dashboard` and `auth` routes get `robots: { index: false }`
+- [x] `dashboard` and `auth` routes get `robots: { index: false }`
+  - `NOINDEX_ROBOTS` (`index: false, follow: true`) in `siteMetadata.ts`. `/auth` gets it on its
+    **layout**, so any future auth page is covered; the pages set no `robots`, so it survives the
+    shallow merge. `/dashboard` sets it on the page next to its `pageMetadata()`
+  - Pairs with `robots.ts`, which leaves both routes crawlable so the tag can be read
+  - Verified on a production build against a throwaway DB (a real sign-up, so `/dashboard` rendered
+    instead of redirecting): `/auth/login`, `/auth/register` and `/dashboard` emit
+    `noindex, follow`; `/` and `/crypto` emit no robots tag
+- [x] Italian copy typos: "efficente" → "efficiente" (site description, so also every share card),
+      "cryptovaluta" → "criptovaluta" (`About` image alt)
+- [ ] **Not typos, but inconsistent:** `auth/layout.tsx`'s headline and paragraph and the footer's
+      "CryptoDashboard. All rights reserved." are still in **English**, and the footer names the
+      app "CryptoDashboard" rather than NexCoin. Needs Italian copy, so left for a copy decision
 
 ### Accessibility fixes (all verified in the current code)
 

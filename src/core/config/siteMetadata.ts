@@ -67,6 +67,17 @@ export const baseTwitter = {
   images: [DEFAULT_OG_IMAGE],
 } satisfies NonNullable<Metadata['twitter']>
 
+/**
+ * For per-user and transactional pages: kept out of search results, while
+ * crawlers may still follow their links. `robots.ts` leaves these routes
+ * crawlable on purpose; a `Disallow` there would stop crawlers ever seeing
+ * this tag.
+ */
+export const NOINDEX_ROBOTS = {
+  index: false,
+  follow: true,
+} satisfies NonNullable<Metadata['robots']>
+
 interface PageMetadataInput {
   /** The route's own name. Omit on `/` to keep the bare site name. */
   title?: string
