@@ -6,7 +6,9 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_URL,
+  TITLE_TEMPLATE,
   baseOpenGraph,
+  baseTwitter,
 } from "@/core/config/siteMetadata";
 
 //Components
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
   title: {
     // A template needs a default; child routes then set only their own name.
     default: SITE_NAME,
-    template: `%s | ${SITE_NAME}`,
+    template: TITLE_TEMPLATE,
   },
   description: SITE_DESCRIPTION,
   openGraph: {
@@ -42,7 +44,7 @@ export const metadata: Metadata = {
   twitter: {
     // Large card in anticipation of app/opengraph-image.tsx (later in Phase 6),
     // which Next attaches to og:image and twitter:image automatically.
-    card: "summary_large_image",
+    ...baseTwitter,
     title: SITE_NAME,
     description: SITE_DESCRIPTION,
   },

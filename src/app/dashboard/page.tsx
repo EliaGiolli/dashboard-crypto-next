@@ -3,6 +3,15 @@ import Link from 'next/link'
 import { requireUser } from '@/features/auth'
 import { FavoriteButton, getWatchlist } from '@/features/watchlist'
 import { buttonVariants } from '@/shared/ui/button-variants'
+import type { Metadata } from 'next'
+import { pageMetadata } from '@/core/config/siteMetadata'
+
+export const metadata: Metadata = pageMetadata({
+  title: 'La tua dashboard',
+  description:
+    'La tua dashboard personale su NexCoin, con le criptovalute che hai salvato tra i preferiti.',
+  path: '/dashboard',
+})
 
 /**
  * The route both auth Server Functions redirect to. It did not exist before

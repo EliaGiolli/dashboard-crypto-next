@@ -3,6 +3,15 @@ import { Suspense } from "react";
 import { TableCryptoData, getMarkets, parseCurrency } from "@/features/crypto";
 import { getWatchlist } from "@/features/watchlist";
 import { SkeletonComponent } from "@/shared/ui/SkeletonComponent";
+import type { Metadata } from "next";
+import { pageMetadata } from "@/core/config/siteMetadata";
+
+export const metadata: Metadata = pageMetadata({
+  title: "Le nostre criptovalute",
+  description:
+    "Prezzi, capitalizzazione di mercato e variazioni nelle 24 ore delle principali criptovalute.",
+  path: "/crypto",
+});
 
 /**
  * The markets are cached across users; the watchlist is cached per user and

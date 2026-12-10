@@ -501,7 +501,19 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
     both `og:image` and `twitter:image` automatically
   - Verified on a production build: `/` and `/crypto` render the title, description, OG and Twitter
     tags. Every route still reads plain `NexCoin` until the next item adds per-route titles
-- [ ] Static `metadata` on `/crypto`, `/auth/*`, `/dashboard`
+- [x] Static `metadata` on `/crypto`, `/auth/*`, `/dashboard`
+  - Built by `pageMetadata({ title, description, path })` in `core/config/siteMetadata.ts`.
+    `title.template` only reaches `<title>`: `og:title` and `twitter:title` would otherwise be
+    inherited verbatim from the root (plain "NexCoin" on every share card), so the helper applies
+    the template to them too, and re-spreads `baseOpenGraph` / `baseTwitter` against shallow merging
+  - Set on the **pages**, not on `crypto/layout.tsx`: a page is a terminal segment, so
+    `/crypto/[id]` does not inherit `/crypto`'s og:url
+- [x] **Per-route `og:url`** (requested in review) on `/`, `/crypto`, `/auth/login`,
+      `/auth/register`, `/dashboard`, resolved against `metadataBase`. `/crypto/[id]` gets its own
+      in the `generateMetadata` item below; until then it carries no og:url rather than a wrong one
+  - Verified on a production build: each route renders its own `<title>`, `og:title`,
+    `twitter:title` and an absolute `og:url`. Signed out, `/dashboard` 307s to `/auth/login` as
+    expected, so its tags were checked by type and unit test, not in the browser
 - [ ] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
 - [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
 - [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile

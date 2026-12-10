@@ -5,6 +5,13 @@ import About from "@/features/home/components/About";
 import ChartView from "@/features/home/components/ChartView";
 import CallToAction from "@/features/home/components/CallToAction";
 import { SkeletonComponent } from "@/shared/ui/SkeletonComponent";
+import type { Metadata } from "next";
+import { SITE_DESCRIPTION, pageMetadata } from "@/core/config/siteMetadata";
+
+export const metadata: Metadata = pageMetadata({
+  description: SITE_DESCRIPTION,
+  path: "/",
+});
 
 /**
  * The `searchParams` promise is passed down rather than awaited here on
