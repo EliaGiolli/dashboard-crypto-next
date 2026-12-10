@@ -892,7 +892,7 @@ One branch and one PR per phase (or per coherent group of phases), each merged i
 | 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
 | 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
 | 7 | #5 `feat/phase-7-postgres` |
-| 8–9 | `test/phase-8-tests` (open) |
+| 8–9 | #6 `test/phase-8-tests` |
 
 For each phase:
 
