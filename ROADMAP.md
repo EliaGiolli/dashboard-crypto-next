@@ -547,7 +547,23 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
   - Verified on a production build, as a browser and as Twitterbot: `/crypto/bitcoin` renders its
     three charts with its own title and no `noindex`; `/crypto/some-unknown-coin` and
     `/crypto/NOT_A_SLUG!` render the not-found page, title and `noindex`
-- [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
+- [x] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
+  - Sitemap lists `/`, `/crypto` and one `/crypto/<id>` per top coin. `getMarkets()` with its
+    defaults is the sidebar's cache entry, so no extra request. Entries built by a pure
+    `core/config/sitemapEntries.ts`, unit-tested
+  - The whole function is `'use cache'` + `cacheLife('hours')` (build: `Revalidate 1h`). Otherwise
+    a build during a CoinGecko outage would bake a coin-less sitemap in until the next deploy; the
+    outage path still publishes the static routes rather than failing
+  - URLs are absolute (`metadataBase` does not reach sitemap.xml or robots.txt), via
+    `absoluteUrl()`, which keeps a base path the way `metadataBase` does
+  - No `lastModified`: there is no honest value, and a per-build timestamp says nothing
+  - **robots.txt disallows only `/api/`.** `/dashboard` and `/auth/*` are left crawlable on purpose:
+    the `noindex` item below only works if crawlers can fetch the page and read the tag. A
+    `Disallow` would hide the tag, and a linked disallowed URL can still be indexed without content
+  - Both files are prerendered, so `BETTER_AUTH_URL` must be the production origin **at build
+    time**, not only at runtime
+  - Verified on a production build: `/robots.txt` and `/sitemap.xml` respond 200 with the right
+    content types; the sitemap has 12 URLs (2 static + 10 coins)
 - [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
 - [ ] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
 - [ ] `dashboard` and `auth` routes get `robots: { index: false }`
