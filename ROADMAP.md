@@ -690,7 +690,7 @@ integration suites are written against the final database.
 - [x] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
       run migrations; locally there is no pooler). Replaces Prisma 6's `directUrl`, since this
       config already overrides the CLI URL
-- [ ] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
+- [x] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
       (`prisma migrate diff --from-empty --to-schema-datamodel --script`, so no shadow DB). No data
       to keep: `dev.db` was reset in Phase 2
 - [ ] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
