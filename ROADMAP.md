@@ -730,8 +730,12 @@ integration suites are written against the final database.
   - Docker was not running locally, so the database steps were replayed against a temporary
     `nexcoin_ci` on the local Postgres 18 with CI's env values: 14 integration tests green, no
     leftover schema, `init` applied to `public`. The workflow itself is proven on the first push
-- [ ] `.env.example` and local `.env`: `postgresql://postgres:<password>@localhost:5432/nexcoin_dev`
+- [x] `.env.example` and local `.env`: `postgresql://USER:PASSWORD@localhost:5432/nexcoin-db`
       and `TEST_DATABASE_URL`. The local password never goes in a committed file
+  - `DATABASE_URL_UNPOOLED` documented but commented out: Neon sets it on Vercel, and locally
+    there is no pooler
+  - Verified: a fresh copy of `.env.example` passes `envSchema`; `git grep` finds the local
+    password in no tracked file
 - [ ] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
       classic engine)
 
