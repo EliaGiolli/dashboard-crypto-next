@@ -48,8 +48,13 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
-test.db
-test.db-journal
+
+# SQLite files (the app moved to Postgres in Phase 7; a local database is
+# data, never source). Covers the old dev.db/test.db and their side files.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
 
 # env: ignore all except the committed template
 !.env.example
