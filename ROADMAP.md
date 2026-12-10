@@ -514,7 +514,22 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
   - Verified on a production build: each route renders its own `<title>`, `og:title`,
     `twitter:title` and an absolute `og:url`. Signed out, `/dashboard` 307s to `/auth/login` as
     expected, so its tags were checked by type and unit test, not in the browser
-- [ ] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
+- [x] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
+  - **Reuses `getMarkets()`, not the page's `getMarketChart()`**: the chart series carry no coin
+    name, so they cannot title the page. `getMarkets()` with its defaults is the exact
+    `'use cache'` entry the `/crypto` layout's sidebar already reads, so it is still fetched once
+  - Wording in a pure `features/crypto/lib/coinMetadata.ts` (`describeCoin`): "Bitcoin (BTC)" for
+    a listed coin, a humanized id ("binance-coin" → "Binance Coin") otherwise. Unit-tested
+  - `getMarkets()` failing falls back to the humanized id: metadata must never be what takes the
+    page down when CoinGecko rate-limits
+  - Reading `params` defers metadata to request time under `cacheComponents`; no marker needed,
+    because the page already defers its charts behind `<Suspense>`
+  - og:url is `/crypto/<id>`, completing the per-route og:url item above
+  - Verified on a production build, as a browser and as Twitterbot: `Bitcoin (BTC) | NexCoin`,
+    matching description, og/twitter titles and `og:url`
+- [ ] **Found while verifying:** an unknown id (`/crypto/some-unknown-coin`) answers **200** with
+      an indexable title — a soft 404. The page should `notFound()` when CoinGecko has no such coin.
+      Not fixed here: pre-existing, and it changes page behaviour rather than metadata
 - [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
 - [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
 - [ ] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`

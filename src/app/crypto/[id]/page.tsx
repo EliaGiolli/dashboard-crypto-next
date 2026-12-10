@@ -1,15 +1,45 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
+
+import { pageMetadata } from "@/core/config/siteMetadata";
 
 import {
   DEFAULT_DAYS,
   MarketCapSingleCrypto,
   PriceHistoryChart,
   VolumeHistoryChart,
+  describeCoin,
   getMarketChart,
+  getMarkets,
   parseCurrency,
 } from "@/features/crypto";
 import { SkeletonComponent } from "@/shared/ui/SkeletonComponent";
 import type { Currency } from "@/shared/utils";
+
+/**
+ * The coin's display name comes from `getMarkets()` with its defaults: the
+ * same `'use cache'` entry the `/crypto` layout's sidebar already reads, so
+ * the metadata costs no extra CoinGecko request. The chart series the page
+ * fetches carry no name at all, so they could not supply a title.
+ *
+ * Reading `params` defers this to request time under `cacheComponents`. That
+ * needs no extra marker: the page already defers its charts behind
+ * `<Suspense>`, so the metadata streams in alongside them. Crawlers Next
+ * recognises (`htmlLimitedBots`) get it blocking, in the initial `<head>`.
+ */
+export async function generateMetadata(
+  props: PageProps<"/crypto/[id]">
+): Promise<Metadata> {
+  const { id } = await props.params;
+  // Metadata must never be what takes the page down: if CoinGecko is
+  // rate-limiting or unreachable, fall back to a name derived from the id.
+  const markets = await getMarkets().catch(() => []);
+
+  return pageMetadata({
+    ...describeCoin(id, markets, DEFAULT_DAYS),
+    path: `/crypto/${encodeURIComponent(id)}`,
+  });
+}
 
 /**
  * One cached request feeds all three charts. Each chart used to call
