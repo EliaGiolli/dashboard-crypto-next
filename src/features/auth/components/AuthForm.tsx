@@ -35,7 +35,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             {isRegister ? "Crea il tuo account" : "Accedi al tuo account"}
           </h2>
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-slate-600">
           {isRegister
             ? "Registrati per iniziare a usare la tua dashboard crypto personalizzata."
             : "Inserisci le tue credenziali per accedere alla tua dashboard."}

@@ -16,7 +16,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-violet-500 text-slate-200 hover:bg-violet-700 focus:border-2 focus:border-violet-800 focus:outline-4 focus:outline-violet-700",
+        default: "bg-violet-700 text-white hover:bg-violet-800 focus:border-2 focus:border-violet-800 focus:outline-4 focus:outline-violet-700",
         hamburger:
           "bg-transparent text-white hover:bg-violet-300 focus:border-4 focus:border-violet-800 outline-2 outline-violet-700 border-2 border-violet-500",
         outline:
@@ -25,7 +25,7 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         error:
           "bg-red-600 hover:bg-red-800 text-white focus:border-4 focus:border-red-900 outline-2 outline-red-900 border-2 border-red-900",
-        favorites: "bg-blue-500 hover:bg-blue-600 text-slate-200 hover:text-slate-200 focus:border-4 focus:border-blue-900 outline-2 outline-blue-900 border-2 border--900",
+        favorites: "bg-blue-700 hover:bg-blue-800 text-white hover:text-white focus:border-4 focus:border-blue-900 outline-2 outline-blue-900 border-2 border-blue-900",
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",

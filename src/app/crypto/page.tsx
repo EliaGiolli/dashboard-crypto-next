@@ -52,7 +52,7 @@ export default function CryptoPage(props: PageProps<"/crypto">) {
       */}
       <h1
         id="crypto-title"
-        className="text-3xl md:text-4xl font-bold text-violet-700 mb-8 text-center"
+        className="text-3xl md:text-4xl font-bold text-violet-900 mb-8 text-center"
       >
         Le nostre criptovalute
       </h1>

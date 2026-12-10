@@ -126,7 +126,7 @@ export default async function CoinPage(props: PageProps<"/crypto/[id]">) {
     >
       <div className="border border-slate-800/20 w-full p-6 rounded-md shadow-md shadow-slate-500 mb-5">
         <h1
-          className="text-center text-3xl text-violet-600 capitalize font-bold"
+          className="text-center text-3xl text-violet-900 capitalize font-bold"
           id="coin-title"
         >
           Crypto: {id}

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { easeIn, motion } from 'motion/react'
+import { easeIn, motion, useReducedMotion } from 'motion/react'
 
 interface FadeInSectionProps {
   children: ReactNode
@@ -21,11 +21,16 @@ export function FadeInSection({
   className,
   'aria-labelledby': ariaLabelledBy,
 }: FadeInSectionProps) {
+  // Motion's own reduced-motion handling only drops transform and layout
+  // animations; an opacity fade still runs. With "reduce" requested, start
+  // fully visible instead (`initial={false}` renders the end state).
+  const reduceMotion = useReducedMotion()
+
   return (
     <motion.section
       className={className}
       aria-labelledby={ariaLabelledBy}
-      initial={{ opacity: 0 }}
+      initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ ease: easeIn, duration: 2 }}
     >
