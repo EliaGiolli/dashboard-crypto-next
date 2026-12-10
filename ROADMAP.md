@@ -778,8 +778,45 @@ Written per-phase, consolidated here.
     `nextCookies()` plugin loaded the real `next/headers`, `vi.mock` never applied, and every
     cookie a sign-in set was silently dropped. Hook timeout raised to 60s (`migrate deploy` via
     npx per file overran 10s on a cold start)
-- [ ] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
-- [ ] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
+- [x] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
+- [x] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
+  - 7 scans: `/`, `/crypto`, `/crypto/bitcoin`, both auth pages, `/dashboard` empty, and the
+    signed-in table plus dashboard with a starred coin. WCAG 2.0–2.2 A/AA tags, `reducedMotion:
+    'reduce'`
+  - **Every scan failed at first: Phase 6's contrast work had missed these.** Fixed:
+    - Default button, slate-200 on violet-500 (3.57:1) → white on violet-700. Favorites button
+      likewise → white on blue-700 (and its `border--900` typo → `border-blue-900`)
+    - `/crypto` table headers, violet-500 on slate-700 (2.35:1) → violet-300
+    - `/crypto` and `/crypto/[id]` titles on slate-400 (2.77 and 2.24:1) → violet-900
+    - Auth card description, muted-foreground on white/90 (4.39:1) → slate-600
+    - **Hovered table row:** `hover:bg-slate-700/50` replaced the opaque row colour with a
+      translucent one, the light page showed through and the text fell to 4.03:1 (2.79:1 for the
+      green change) → opaque `hover:bg-slate-700`
+    - **Signed-out "Accedi per salvare" link:** the outline variant sets a white background but no
+      text colour, so it inherited the table's light text → `text-slate-900`
+    - `FadeInSection` now honours `prefers-reduced-motion` (`useReducedMotion`, `initial={false}`):
+      Motion's own handling skips transforms but still runs an opacity fade, so the home page was
+      a 2s fade for everyone, and axe scanned it half-transparent
+- [x] **Running it:** `playwright.config.ts` starts two servers
+  - `e2e/coingecko-mock.mjs` (port 3101, no dependencies): fixed markets and chart series, a 404
+    for unknown coins, and a coin with a `null` 24h change (the Phase 4 crash). **Why:** every run
+    starts a fresh server with an empty `'use cache'`, the burst got 429s from CoinGecko's free
+    tier and the pages showed their error boundary. The app still fetches server-side; only
+    `COINGECKO_API_URL` points elsewhere
+  - Next on **port 3100**, not 3000, so `reuseExistingServer` never picks up a dev server on the
+    dev database. `DATABASE_URL` = `TEST_DATABASE_URL` with `?schema=e2e`, migrated by `prisma
+    migrate deploy` in the same command, so the schema exists before the first request. Kept
+    between runs: every test signs up with a fresh email
+  - CI builds again inside Playwright rather than serving the Build step's output, which could
+    prerender real CoinGecko data into the shell
+  - Not a bug, but worth knowing: Chrome names the star button "Aggiungi ai preferiti : Bitcoin"
+    (space before the colon, the `sr-only` span is its own box) where jsdom has no space; the
+    specs match both (`addFavorite()` / `isFavorite()` in `e2e/fixtures.ts`)
+  - 21 tests (14 E2E + 7 axe), green locally, one worker, ~35s with a warm dev server
+  - **This machine:** with commit memory near its limit (16.7 of 18.6 GB) the dev server dies at
+    start-up with a V8 "heap out of memory" at ~45 MB, the same failure as the Vitest workers
+    in Phase 7. Free memory first
+- [x] CI: Playwright install, `test:e2e`, `test:a11y` after the build; traces uploaded on failure
 
 ---
 
@@ -816,7 +853,8 @@ One branch and one PR per phase (or per coherent group of phases), each merged i
 | 3 | #2 `refactor/phase-3-server-data` |
 | 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
 | 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
-| 7 | `feat/phase-7-postgres` (open) |
+| 7 | #5 `feat/phase-7-postgres` |
+| 8 | `test/phase-8-tests` (open) |
 
 For each phase:
 
