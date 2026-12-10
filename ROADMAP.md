@@ -489,7 +489,18 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 
 ### Metadata
 
-- [ ] Root layout: `metadataBase`, `openGraph`, `twitter`, `title.template` (`'%s | NexCoin'`)
+- [x] Root layout: `metadataBase`, `openGraph`, `twitter`, `title.template` (`'%s | NexCoin'`)
+  - Constants live in `core/config/siteMetadata.ts`. `metadataBase` reuses `BETTER_AUTH_URL`, which
+    Better Auth already requires to be the app's public origin, instead of adding a second variable
+    that would have to stay identical to it
+  - `baseOpenGraph` (`siteName`, `locale: it_IT`, `type`) is exported for routes to spread: metadata
+    merges **shallowly**, so a route-level `openGraph` replaces the root's object wholesale
+  - **No `og:url` at the root**, deliberately. Every child route without its own `openGraph`
+    inherits that object, and the first build showed `/crypto` advertising `og:url` = the homepage
+  - `twitter.card` is `summary_large_image` ahead of `opengraph-image.tsx`, which Next attaches to
+    both `og:image` and `twitter:image` automatically
+  - Verified on a production build: `/` and `/crypto` render the title, description, OG and Twitter
+    tags. Every route still reads plain `NexCoin` until the next item adds per-route titles
 - [ ] Static `metadata` on `/crypto`, `/auth/*`, `/dashboard`
 - [ ] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
 - [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
