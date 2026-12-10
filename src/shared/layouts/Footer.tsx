@@ -16,7 +16,7 @@ export function Footer() {
         
         {/* Logo / Nome App */}
         <h2 id="footer-id" className="text-3xl md:text-4xl text-violet-500">
-          CryptoDashboard
+          NexCoin
         </h2>
 
         {/* Link utili */}
@@ -29,20 +29,38 @@ export function Footer() {
             </li>    
         </ul>
 
-        {/* Social icons */}
+        {/*
+          Social icons. An icon-only link has no accessible name of its own:
+          screen readers announced both as just "link". The label names the
+          destination and warns that it opens a new tab; the icon is hidden
+          so it is not read as well.
+        */}
         <div className="flex gap-4">
-          <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="hover:text-violet-300 transition-colors">
-            <Github size={30} />
+          <a
+            href="https://github.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="NexCoin su GitHub (si apre in una nuova scheda)"
+            className="hover:text-violet-300 transition-colors"
+          >
+            <Github size={30} aria-hidden="true" />
           </a>
-          <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="hover:text-violet-500 transition-colors">
-            <Twitter size={30} />
+          <a
+            href="https://twitter.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="NexCoin su Twitter (si apre in una nuova scheda)"
+            className="hover:text-violet-300 transition-colors"
+          >
+            <Twitter size={30} aria-hidden="true" />
           </a>
         </div>
       </div>
 
-      {/* Credits / copyright */}
-      <div className="mt-6 text-center text-sm text-gray-500">
-        &copy; {CURRENT_YEAR} CryptoDashboard. All rights reserved.
+      {/* Credits / copyright. slate-400 on slate-800 is 5.71:1; the old
+          gray-500 was 3.03:1, under AA for text this size. */}
+      <div className="mt-6 text-center text-sm text-slate-400">
+        &copy; {CURRENT_YEAR} NexCoin. Tutti i diritti riservati.
       </div>
     </footer>
   )

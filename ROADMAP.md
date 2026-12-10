@@ -598,9 +598,12 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
     `noindex, follow`; `/` and `/crypto` emit no robots tag
 - [x] Italian copy typos: "efficente" → "efficiente" (site description, so also every share card),
       "cryptovaluta" → "criptovaluta" (`About` image alt)
-- [ ] **Not typos, but inconsistent:** `auth/layout.tsx`'s headline and paragraph and the footer's
+- [x] **Not typos, but inconsistent:** `auth/layout.tsx`'s headline and paragraph and the footer's
       "CryptoDashboard. All rights reserved." are still in **English**, and the footer names the
       app "CryptoDashboard" rather than NexCoin. Needs Italian copy, so left for a copy decision
+  - `/auth` headline: "Cerchi la dashboard crypto perfetta? L'hai trovata!" (a question rather
+    than "Stanco di…", which would have been gendered); paragraph rewritten in Italian, same claim
+  - Footer heading and copyright now say **NexCoin**; "Tutti i diritti riservati."
 
 ### Accessibility fixes (all verified in the current code)
 
@@ -627,8 +630,15 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
     full error still goes to the console; the digest is shown to match a report to the server log
   - Verified in a browser against a production build with CoinGecko unreachable: the alert region,
     message and digest render inside the `/crypto` layout; computed colours match. Unit-tested
-- [ ] **Found while verifying:** the footer's GitHub and Twitter icon links have **no accessible
+- [x] **Found while verifying:** the footer's GitHub and Twitter icon links have **no accessible
       name** (the snapshot lists them as bare `link`). Needs an `aria-label` each
+  - `aria-label="NexCoin su GitHub (si apre in una nuova scheda)"` (and Twitter), icons
+    `aria-hidden`. The hrefs are still the placeholder `https://github.com` / `https://twitter.com`:
+    **replace them with the real profiles**, or remove the links
+  - Also found: the copyright line was gray-500 on slate-800, **3.03:1**, under AA for small text.
+    Now slate-400, 5.71:1
+  - Verified in a browser on a production build: `/auth/login` shows the Italian copy, the footer
+    links read with their labels, copyright in slate-400
 - [x] Charts — Recharts output is inert to assistive tech. Each container is now `role="img"` with a meaningful `aria-label` *(done in Phase 3)*; **pairing the `/crypto` charts with the table as a text alternative is still to do**
   - **Done.** Every `ChartCard` now *requires* a `data` prop, rendered by `ChartDataTable` as a
     native `<details>` ("Mostra i dati del grafico") holding a real `<table>` with an `sr-only`

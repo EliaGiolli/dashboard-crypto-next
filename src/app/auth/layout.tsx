@@ -39,8 +39,8 @@ function AuthLayout({ children }: { children: React.ReactNode}) {
   return (
     <main className='grid grid-cols-1 md:grid-cols-2 min-h-screen bg-slate-300 text-slate-800'>
       <section className='flex flex-col items-center justify-center p-8 gap-y-8'>
-        <h1 className="font-bold text-2xl md:text-3xl text-violet-700">Tired of searching for the best crypto dashboard? You&apos;ve found it!</h1>
-        <p className="text-lg text-slate-600">NexCoin is the best crypto dashboard for tracking your favorite cryptocurrencies. It&apos;s easy to use and provides a lot of information.</p>
+        <h1 className="font-bold text-2xl md:text-3xl text-violet-700">Cerchi la dashboard crypto perfetta? L&apos;hai trovata!</h1>
+        <p className="text-lg text-slate-600">NexCoin è la dashboard per seguire le tue criptovalute preferite: facile da usare, con tutte le informazioni che ti servono.</p>
         <Suspense fallback={<div className="h-9 w-40" aria-hidden="true" />}>
           <AuthCta />
         </Suspense>
