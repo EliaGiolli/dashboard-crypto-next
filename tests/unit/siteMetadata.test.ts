@@ -39,6 +39,37 @@ describe('pageMetadata', () => {
     expect(crypto.twitter).toMatchObject({ card: 'summary_large_image' })
   })
 
+  // A route's own openGraph/twitter replaces the inherited file-based image,
+  // so without this every pageMetadata() route shared with no image.
+  it('carries the site-wide share image into both cards', () => {
+    expect(crypto.openGraph?.images).toEqual([
+      expect.objectContaining({ url: '/opengraph-image', width: 1200, height: 630 }),
+    ])
+    expect(crypto.twitter?.images).toEqual([
+      expect.objectContaining({ url: '/opengraph-image' }),
+    ])
+  })
+
+  it('uses a route\'s own share image when given, in both cards', () => {
+    const coin = pageMetadata({
+      title: 'Bitcoin (BTC)',
+      description: 'Bitcoin.',
+      path: '/crypto/bitcoin',
+      image: { url: '/crypto/bitcoin/opengraph-image', alt: 'Bitcoin (BTC) su NexCoin' },
+    })
+
+    const expected = [
+      expect.objectContaining({
+        url: '/crypto/bitcoin/opengraph-image',
+        alt: 'Bitcoin (BTC) su NexCoin',
+        width: 1200,
+        height: 630,
+      }),
+    ]
+    expect(coin.openGraph?.images).toEqual(expected)
+    expect(coin.twitter?.images).toEqual(expected)
+  })
+
   it('omits title on the home route so the root default applies', () => {
     const home = pageMetadata({ description: 'Home.', path: '/' })
 

@@ -61,9 +61,15 @@ export async function generateMetadata(
 
   if (chart === null) return NOT_FOUND_METADATA;
 
+  const path = `/crypto/${encodeURIComponent(id)}` as const;
+  const text = describeCoin(id, markets, DEFAULT_DAYS);
+
   return pageMetadata({
-    ...describeCoin(id, markets, DEFAULT_DAYS),
-    path: `/crypto/${encodeURIComponent(id)}`,
+    ...text,
+    path,
+    // This segment's own opengraph-image.tsx. Passed explicitly: once
+    // `images` is set in metadata, Next does not fall back to the file.
+    image: { url: `${path}/opengraph-image`, alt: `${text.title} su NexCoin` },
   });
 }
 

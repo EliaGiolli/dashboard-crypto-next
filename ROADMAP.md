@@ -564,8 +564,30 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
     time**, not only at runtime
   - Verified on a production build: `/robots.txt` and `/sitemap.xml` respond 200 with the right
     content types; the sitemap has 12 URLs (2 static + 10 coins)
-- [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
-- [ ] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
+- [x] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
+  - Site-wide card (name + description), static at build. Per-coin card judged worthwhile — coin
+    pages are what gets shared — with logo, name and symbol from the sidebar's cached
+    `getMarkets()` entry (no extra request). **No price on the card**: platforms cache share
+    images for days, so it would be stale almost as soon as it was posted
+  - Logo inlined as a data: URL with a try/catch, so a slow or failing image host produces a card
+    without a logo instead of a broken image
+  - Shared layout in `shared/ui/OgCard.tsx` (Satori: inline styles, flexbox only)
+  - **Two inheritance traps, both found on the build, not in the docs:**
+    - A route that sets its own `openGraph`/`twitter` (every `pageMetadata()` route) loses the
+      file-based image, so `/crypto` and `/auth/*` shared with **no image**. `baseOpenGraph` /
+      `baseTwitter` now carry the default image
+    - Once `images` is set in metadata, a closer `opengraph-image` file is **ignored**, despite the
+      docs saying file-based metadata has priority: `/crypto/bitcoin` showed the site-wide card.
+      `pageMetadata({ image })` now takes the route's own image, and `crypto/[id]` passes it with a
+      per-coin alt text ("Bitcoin (BTC) su NexCoin")
+  - Explicit image URLs lose the build hash Next appends to file-based ones (`?3e35…`), so a
+    redesigned card may take longer to refresh in platform caches. Acceptable for now
+  - Verified on a production build: `/`, `/crypto`, `/auth/*` reference `/opengraph-image`;
+    `/crypto/bitcoin` references its own card; all image routes return 200 `image/png`, and both
+    cards were opened and checked visually
+- [x] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
+  - Honoured in `crypto/[id]/opengraph-image.tsx`, which awaits `params`; no `generateSitemaps` or
+    `generateImageMetadata` in use, so nothing else is affected
 - [ ] `dashboard` and `auth` routes get `robots: { index: false }`
 
 ### Accessibility fixes (all verified in the current code)
