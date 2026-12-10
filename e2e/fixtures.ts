@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 
 import { test as base, expect, type Page } from '@playwright/test'
 
@@ -18,8 +18,17 @@ export async function signUpViaApi(page: Page, email = uniqueEmail()) {
   const baseURL = test.info().project.use.baseURL!
   const response = await page.request.post('/api/auth/sign-up/email', {
     data: { email, password: PASSWORD, name: email.split('@')[0] },
-    // Better Auth rejects a POST whose Origin is not a trusted origin.
-    headers: { origin: baseURL },
+    headers: {
+      // Better Auth rejects a POST whose Origin is not a trusted origin.
+      origin: baseURL,
+      // Better Auth rate-limits sign-up to 3 per 10s per client IP, read from
+      // x-forwarded-for, and only under NODE_ENV=production (so CI's
+      // `next start`, never the local dev server). Each test user is a
+      // different visitor, so each gets its own address from an RFC 5737
+      // test range; the limiter itself stays on. One address, not a chain:
+      // without `trustedProxies`, Better Auth trusts only a single value.
+      'x-forwarded-for': `203.0.113.${randomInt(1, 255)}`,
+    },
   })
   expect(response.ok(), await response.text()).toBe(true)
   return email

@@ -826,6 +826,11 @@ Written per-phase, consolidated here.
     (space before the colon, the `sr-only` span is its own box) where jsdom has no space; the
     specs match both (`addFavorite()` / `isFavorite()` in `e2e/fixtures.ts`)
   - 21 tests (14 E2E + 7 axe), green locally, one worker, ~35s with a warm dev server
+  - **First CI run: 3 failures, "Too many requests".** Better Auth rate-limits sign-up to 3 per
+    10s per client IP, only under `NODE_ENV=production`, so CI's `next start` hit it and the local
+    dev server never does. With no `x-forwarded-for`, every request shared one bucket. The
+    fixture now gives each test user its own single-value `x-forwarded-for` (RFC 5737 range); the
+    limiter stays on. Locally, `CI=1 npx playwright test` reproduces CI's production server
   - **This machine:** with commit memory near its limit (16.7 of 18.6 GB) the dev server dies at
     start-up with a V8 "heap out of memory" at ~45 MB, the same failure as the Vitest workers
     in Phase 7. Free memory first
