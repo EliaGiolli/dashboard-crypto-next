@@ -71,33 +71,36 @@ export default function TableCryptoData({
         </caption>
         <thead className="bg-slate-700 text-slate-100">
           <tr>
-            <th scope="col" className="px-4 py-3 text-left text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 text-left text-violet-300 font-semibold uppercase tracking-wider">
               Criptovaluta
             </th>
-            <th scope="col" className="px-4 py-3 text-right text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 text-right text-violet-300 font-semibold uppercase tracking-wider">
               Prezzo corrente
             </th>
-            <th scope="col" className="px-4 py-3 text-right text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 text-right text-violet-300 font-semibold uppercase tracking-wider">
               Valore di mercato
             </th>
             {/* Hidden at the same breakpoint as its cells. The header row used
                 to render 6 columns against 5 body cells on mobile. */}
-            <th scope="col" className="px-4 py-3 hidden md:table-cell text-right text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 hidden md:table-cell text-right text-violet-300 font-semibold uppercase tracking-wider">
               Volume totale
             </th>
-            <th scope="col" className="px-4 py-3 text-right text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 text-right text-violet-300 font-semibold uppercase tracking-wider">
               Cambio di prezzo
             </th>
-            <th scope="col" className="px-4 py-3 text-center text-violet-500 font-semibold uppercase tracking-wider">
+            <th scope="col" className="px-4 py-3 text-center text-violet-300 font-semibold uppercase tracking-wider">
               Preferiti
             </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-700 text-slate-200">
           {markets.map((item, i) => (
+            // Opaque hover: the old `hover:bg-slate-700/50` let the light page
+            // background through, and a hovered row's text fell to 4.03:1
+            // (2.79:1 for the green change). Found by the axe suite.
             <tr
               key={item.id}
-              className={`transition-colors ${i % 2 === 0 ? 'bg-slate-800' : 'bg-slate-900'} hover:bg-slate-700/50`}
+              className={`transition-colors ${i % 2 === 0 ? 'bg-slate-800' : 'bg-slate-900'} hover:bg-slate-700`}
             >
               <th scope="row" className="px-4 py-2 font-semibold text-slate-100 text-left">
                 <span className="flex items-center gap-3">

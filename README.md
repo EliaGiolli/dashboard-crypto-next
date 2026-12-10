@@ -27,10 +27,9 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 </div>
 
 > [!NOTE]
-> **Refactor in progress — Phases 0–7 of 9 are done.** Next up: **Phase 8**, the E2E and
-> accessibility suites, then **Phase 9**, the documentation pass.
-> This README describes **what is true on `main` today**. See [ROADMAP.md](./ROADMAP.md) for the
-> plan and every decision behind it.
+> **The refactor is complete: Phases 0–9 are done.** This README describes what is true on
+> `main`. [ROADMAP.md](./ROADMAP.md) is kept as the record of every decision behind it, and the
+> bugs found along the way.
 
 ---
 
@@ -66,7 +65,7 @@ feature-based architecture whose boundaries are enforced by the linter rather th
 | ✅ | Accessibility | `lang="it"`, captioned tables, chart data tables, AA-contrast error pages | — |
 | ✅ | CI | GitHub Actions: lint, typecheck, unit, integration, build, on a Postgres 18 service | — |
 | ✅ | Database | **PostgreSQL** — Neon on Vercel (its own database branch per preview), local Postgres for dev | — |
-| 🚧 | Tests | 127 unit + integration | E2E and a11y suites *(Phase 8)* |
+| ✅ | Tests | 147 unit + integration, 17 E2E, 7 axe scans — all in CI | — |
 
 ---
 
@@ -210,8 +209,11 @@ Email and password through [Better Auth](https://better-auth.com), with the Pris
 - **Every chart has a text alternative**: a native `<details>` ("Mostra i dati del grafico") with a
   captioned table — one row per coin on the landing page, a start / end / low / high / change
   summary on coin pages.
-- Error pages meet **WCAG AA** contrast and announce themselves in a `role="alert"` region, with an
-  Italian message instead of the raw error.
+- **WCAG AA contrast everywhere**, checked by an axe scan of every route in CI (signed in and out).
+  Error pages announce themselves in a `role="alert"` region, with an Italian message instead of
+  the raw error.
+- Form errors are `role="alert"` and tied to their input with `aria-describedby`.
+- The landing page's fade-in honours `prefers-reduced-motion`.
 - Icon-only links (footer socials) have accessible names.
 
 ---
@@ -324,8 +326,9 @@ uses `DATABASE_URL`.
 | 🚦 | `npm run test:all` | Everything, in order |
 
 **CI** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs lint, `next typegen`,
-typecheck, unit tests, integration tests, `prisma migrate deploy` and a production build on every
-push to `main` and every pull request, against a throwaway `postgres:18` service container.
+typecheck, unit tests, integration tests, `prisma migrate deploy`, a production build, the
+Playwright E2E suite and the axe scans on every push to `main` and every pull request, against a
+throwaway `postgres:18` service container.
 
 ---
 
@@ -339,21 +342,37 @@ Three tiers, because they cover genuinely different things:
 | 🔌 | **Integration** | Vitest + node | Server Functions against real Postgres, in a throwaway schema per test file |
 | 🎭 | **E2E / a11y** | Playwright + axe | Async Server Components, streaming, route protection, full user flows |
 
-**Written so far — 127 tests in 16 files** (113 unit, 14 integration):
+**171 tests**: 123 unit (16 files), 24 integration (3 files), 17 E2E and 7 axe scans.
 
-- **Environment** — the schema (including that a leftover SQLite URL is rejected), the CoinGecko
+- **Environment**: the schema (including that a leftover SQLite URL is rejected), the CoinGecko
   default, the Vercel-derived URL and the build-only placeholders, including that they never apply
   at runtime.
-- **Market data** — CoinGecko URLs and the currency param, the 404-vs-outage classifier, chart
+- **Market data**: CoinGecko URLs and the currency param, the 404-vs-outage classifier, chart
   adapters and series summaries, coin metadata wording.
-- **SEO** — `pageMetadata()` (titles, `og:url`, share images), sitemap entries and base paths.
-- **UI** — formatters, the markets table caption, chart data tables, the error fallback, the
-  favorite button's optimistic flip, the auth nav in both states.
-- **Auth & watchlist integration** — credentials hashed on `Account`; duplicate email surfaces as an
-  `APIError`; **a forged cookie holding a raw user id resolves to `null`**; `toggleFavorite`
-  creates and deletes rows, survives concurrent toggles and refuses when signed out.
+- **SEO**: `pageMetadata()`, sitemap entries; in the browser, per-coin titles and OG tags,
+  `robots.txt`, `sitemap.xml`, `noindex` on private pages.
+- **UI**: formatters, `cn()`, the auth form (errors announced and linked to their inputs), the
+  markets table caption, chart data tables, the error fallback, the favorite button's optimistic
+  flip, the auth nav in both states.
+- **Auth & watchlist integration**: the Server Functions themselves (redirect, session cookie,
+  server-side re-validation, Italian error copy); credentials hashed on `Account`; **a forged
+  cookie holding a raw user id resolves to `null`**; `toggleFavorite` creates and deletes rows,
+  survives concurrent toggles and refuses when signed out.
+- **E2E**: zero browser requests to CoinGecko and no API URL in the bundle; three charts with
+  distinct gradients; register → `/dashboard`; duplicate email and wrong password errors; sign
+  in/out; `/dashboard` redirects when signed out or with a forged cookie; a starred coin survives a
+  reload, shows on the dashboard and stays per user.
 
-The E2E and accessibility suites are configured but empty — they land in **Phase 8**.
+```bash
+npm test               # unit + integration (needs TEST_DATABASE_URL)
+npm run test:e2e       # Playwright
+npm run test:a11y      # axe scans
+```
+
+Playwright starts two servers itself: a small **CoinGecko mock** ([`e2e/coingecko-mock.mjs`](./e2e/coingecko-mock.mjs),
+port 3101, fixed data, so a run never hits the real API's rate limit) and the app on **port
+3100**, against an `e2e` schema in `TEST_DATABASE_URL`. Port 3000 is left alone, so a running
+`npm run dev` on the dev database is never reused by mistake.
 
 ---
 
@@ -378,8 +397,6 @@ Tracked in [ROADMAP.md](./ROADMAP.md).
 
 - **Placeholder social links** — the footer's GitHub and Twitter icons point to the bare
   `github.com` / `twitter.com`.
-- **E2E and accessibility suites are empty** — Playwright and axe are configured; the specs come in
-  Phase 8.
 - **`npm audit`** reports 25 vulnerabilities (4 critical, including `next` and `better-auth`). All
   but the Prisma chain have non-breaking fixes; `prisma` itself, `@prisma/config`, `effect` and
   `deepmerge-ts` need the major upgrade to Prisma 7.

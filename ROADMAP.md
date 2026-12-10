@@ -1,7 +1,8 @@
 # NexCoin Refactor Roadmap
 
-Working document for the `refactor/feature-architecture` branch. Checkboxes are ticked as each
-phase lands, committed alongside that phase's work.
+**Complete: Phases 0–9 are done.** Kept as the record of the refactor: what was decided and why,
+the bugs found along the way, and how each phase was verified. Checkboxes were ticked as each
+phase landed, committed alongside that phase's work. What is still open is under *Open items*.
 
 - **Scope:** feature-based architecture · server-first data · Better Auth · testing · SEO/a11y
 - **Distinct from:** `CLAUDE.md` (durable repo guidance, rewritten in Phase 9) and `README.md` (user-facing)
@@ -232,9 +233,9 @@ unsigned user id, so anyone could set `session=<any user id>` by hand and be tha
 - [x] `npx prisma migrate reset` (deleted existing dev.db users, **with explicit consent** — Prisma
       refuses destructive migrate commands invoked by an agent) + `npx prisma migrate dev --name
       better-auth`, applied as `20260919164514_better_auth`
-- [ ] `npx prisma generate` — **blocked by a file lock.** A running `npm run dev` holds
+- [x] `npx prisma generate` — **was blocked by a file lock.** A running `npm run dev` holds
       `src/core/generated/query_engine-windows.dll.node` open, so the rename fails with EPERM. Stop
-      the dev server and re-run; the schema is already migrated, only the client is stale
+      the dev server and re-run. Resolved: regenerated since by `postinstall` and every CI run
 - [x] `features/auth/lib/session.ts` — `getSession()` wrapping `auth.api.getSession({ headers: await
       headers() })` and memoised with `React.cache`, plus `getCurrentUser()` and `requireUser()`.
       **Single place session handling lives.** Runtime API → every caller behind `<Suspense>`
@@ -686,8 +687,13 @@ integration suites are written against the final database.
   - **Not Development:** `vercel env pull` would overwrite the local `.env` with a Neon URL
   - Env var prefix left empty, so the names are exactly `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
     The integration also sets `AWS_*`, `NEON_*`, `PG*` and `POSTGRES_*`; nothing reads them
-- [ ] Vercel → Settings → Environment Variables → `BETTER_AUTH_SECRET` (new random value, ≥32
+- [x] Vercel → Settings → Environment Variables → `BETTER_AUTH_SECRET` (new random value, ≥32
       chars) for Production and Preview
+  - **Production verified from outside:** without the secret every route answers 500; after
+    PR #5's merge `https://dashboard-crypto-next.vercel.app` answers 200 on `/`,
+    `/auth/register` and `/api/auth/get-session` (which returns `null`, signed out)
+  - Preview could not be checked the same way: preview URLs sit behind Vercel's Deployment
+    Protection (SSO redirect)
 
 ### Code
 
@@ -752,30 +758,111 @@ integration suites are written against the final database.
 - [x] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
   - Checked by hand on localhost against `nexcoin-db`: register, login, add and remove coins from
     the watchlist; the rows confirmed in pgAdmin
-- [ ] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch and
-      sign-up works on the preview URL
+- [x] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch
+  - PR #5: the CI job passed on the `postgres:18` service, and the Vercel preview deployment
+    succeeded. Its build is `prisma migrate deploy && next build`, so a green preview means the
+    migration applied to its Neon branch
+- [ ] Sign-up on a **deployed** URL. Not done: previews are behind SSO, and testing on production
+      would leave a test user in the production database. Do it by hand once (register, star a
+      coin, reload), then delete the user
 
 ---
 
 ## Phase 8 — Write the tests
 
+> **Done — together with Phase 9 in one PR from `test/phase-8-tests`.**
+
 Written per-phase, consolidated here.
 
-- [ ] **Unit (`jsdom`)** — `shared/utils` formatters (`cn`, currency, percentage); chart data adapters from 3c; `features/crypto/lib` URL building and the currency param; `useAuthForm` validation via `renderHook`; client components (`FavoriteButton` optimistic flip, `AuthForm` error rendering, `AuthNavButton` both states) with `user-event`
-- [ ] **Integration (`node`)** — server actions against a throwaway Postgres schema (Phase 7): register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
-- [ ] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
-- [ ] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
+- [x] **Unit (`jsdom`)** — `shared/utils` formatters (`cn`, currency, percentage); chart data adapters from 3c; `features/crypto/lib` URL building and the currency param; `useAuthForm` validation via `renderHook`; client components (`FavoriteButton` optimistic flip, `AuthForm` error rendering, `AuthNavButton` both states) with `user-event`
+  - Most landed with their phases; this phase added `cn` (Tailwind conflict resolution) and
+    `AuthForm` (both variants, every error announced and tied to its input via
+    `aria-describedby`, server error under the password, pending button). 16 files, 123 tests
+  - **Found by the `AuthForm` test:** the form's title was shadcn's `CardTitle`, a `<div>`, so it
+    was not a heading at all. Now an `<h2>` inside it (the layout owns the `<h1>`)
+- [x] **Integration (`node`)** — server actions against a throwaway Postgres schema (Phase 7): register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
+  - New `tests/integration/auth-actions.test.ts` calls `registerAction` / `loginAction`
+    themselves (the existing file covers Better Auth's API): redirect to `/dashboard`, the cookie
+    they set resolves to the user, server-side re-validation of a direct POST, error copy, an
+    unknown email gets the same message as a wrong password. 3 files, 24 tests
+  - **Found by it: a duplicate email showed Better Auth's English message.** Sign-up throws
+    `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`; `toFormError` only matched `USER_ALREADY_EXISTS`
+  - `vitest.config.mts`: `better-auth` inlined for the integration project. Externalized, its
+    `nextCookies()` plugin loaded the real `next/headers`, `vi.mock` never applied, and every
+    cookie a sign-in set was silently dropped. Hook timeout raised to 60s (`migrate deploy` via
+    npx per file overran 10s on a cold start)
+- [x] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
+- [x] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
+  - 7 scans: `/`, `/crypto`, `/crypto/bitcoin`, both auth pages, `/dashboard` empty, and the
+    signed-in table plus dashboard with a starred coin. WCAG 2.0–2.2 A/AA tags, `reducedMotion:
+    'reduce'`
+  - **Every scan failed at first: Phase 6's contrast work had missed these.** Fixed:
+    - Default button, slate-200 on violet-500 (3.57:1) → white on violet-700. Favorites button
+      likewise → white on blue-700 (and its `border--900` typo → `border-blue-900`)
+    - `/crypto` table headers, violet-500 on slate-700 (2.35:1) → violet-300
+    - `/crypto` and `/crypto/[id]` titles on slate-400 (2.77 and 2.24:1) → violet-900
+    - Auth card description, muted-foreground on white/90 (4.39:1) → slate-600
+    - **Hovered table row:** `hover:bg-slate-700/50` replaced the opaque row colour with a
+      translucent one, the light page showed through and the text fell to 4.03:1 (2.79:1 for the
+      green change) → opaque `hover:bg-slate-700`
+    - **Signed-out "Accedi per salvare" link:** the outline variant sets a white background but no
+      text colour, so it inherited the table's light text → `text-slate-900`
+    - `FadeInSection` now honours `prefers-reduced-motion` (`useReducedMotion`, `initial={false}`):
+      Motion's own handling skips transforms but still runs an opacity fade, so the home page was
+      a 2s fade for everyone, and axe scanned it half-transparent
+- [x] **Running it:** `playwright.config.ts` starts two servers
+  - `e2e/coingecko-mock.mjs` (port 3101, no dependencies): fixed markets and chart series, a 404
+    for unknown coins, and a coin with a `null` 24h change (the Phase 4 crash). **Why:** every run
+    starts a fresh server with an empty `'use cache'`, the burst got 429s from CoinGecko's free
+    tier and the pages showed their error boundary. The app still fetches server-side; only
+    `COINGECKO_API_URL` points elsewhere
+  - Next on **port 3100**, not 3000, so `reuseExistingServer` never picks up a dev server on the
+    dev database. `DATABASE_URL` = `TEST_DATABASE_URL` with `?schema=e2e`, migrated by `prisma
+    migrate deploy` in the same command, so the schema exists before the first request. Kept
+    between runs: every test signs up with a fresh email
+  - CI builds again inside Playwright rather than serving the Build step's output, which could
+    prerender real CoinGecko data into the shell
+  - Not a bug, but worth knowing: Chrome names the star button "Aggiungi ai preferiti : Bitcoin"
+    (space before the colon, the `sr-only` span is its own box) where jsdom has no space; the
+    specs match both (`addFavorite()` / `isFavorite()` in `e2e/fixtures.ts`)
+  - 21 tests (14 E2E + 7 axe), green locally, one worker, ~35s with a warm dev server
+  - **First CI run: 3 failures, "Too many requests".** Better Auth rate-limits sign-up to 3 per
+    10s per client IP, only under `NODE_ENV=production`, so CI's `next start` hit it and the local
+    dev server never does. With no `x-forwarded-for`, every request shared one bucket. The
+    fixture now gives each test user its own single-value `x-forwarded-for` (RFC 5737 range); the
+    limiter stays on. Locally, `CI=1 npx playwright test` reproduces CI's production server
+  - **This machine:** with commit memory near its limit (16.7 of 18.6 GB) the dev server dies at
+    start-up with a V8 "heap out of memory" at ~45 MB, the same failure as the Vitest workers
+    in Phase 7. Free memory first
+- [x] CI: Playwright install, `test:e2e`, `test:a11y` after the build; traces uploaded on failure
 
 ---
 
 ## Phase 9 — Documentation
 
-- [ ] Rewrite `CLAUDE.md` — it currently describes Next 15, the React Query provider, the Zustand store, the `components/layout` vs `shared` split and the hand-rolled cookie auth, all of which this work removes
-- [ ] New `CLAUDE.md` content: the `core`/`features`/`shared` layout and its dependency rule, separation-of-concerns and client/server-boundary conventions, Better Auth as the single auth path, the server-only data layer, the test commands, the Vitest/async-Server-Component limitation
-- [ ] Record the Server Function vs Server Action terminology and the deliberate `useFormStatus`/RHF decision, so a future session doesn't "fix" it by mixing paradigms
+- [x] Rewrite `CLAUDE.md` — it currently describes Next 15, the React Query provider, the Zustand store, the `components/layout` vs `shared` split and the hand-rolled cookie auth, all of which this work removes
+- [x] New `CLAUDE.md` content: the `core`/`features`/`shared` layout and its dependency rule, separation-of-concerns and client/server-boundary conventions, Better Auth as the single auth path, the server-only data layer, the test commands, the Vitest/async-Server-Component limitation
+  - Rewritten from scratch: commands (including single-file/single-test runs), environment,
+    architecture and the lint-enforced dependency rule, which barrels are server-only, both data
+    paths, Better Auth, conventions, the three test tiers and their setups, deployment
+  - Also records the non-obvious traps this refactor hit, so they are not rediscovered: the build
+    as the real gate under `cacheComponents`, `nextCookies()` last, the proxy as an optimistic
+    check only, the Better Auth error code, `better-auth` inlined in Vitest, the CoinGecko mock,
+    Chrome's accessible name for the star button, translucent backgrounds failing contrast, and
+    this machine's out-of-memory failures
+- [x] Record the Server Function vs Server Action terminology and the deliberate `useFormStatus`/RHF decision, so a future session doesn't "fix" it by mixing paradigms
+  - Conventions 4–6 of `CLAUDE.md`. They replace `NOTES/react-hook-form-serverAction.md`, now
+    deleted with `NOTES/prisma-db-setup.md` (SQLite-era setup notes, superseded by the README's
+    Database section)
 - [x] Update `README.md`'s now-wrong "Project Structure" and "Server-Side Architecture" sections
   - Rewritten after Phase 6 for what is true on `main`; revisit after Phases 7 and 8
-- [ ] Decide whether `ROADMAP.md` stays as a record or is removed once everything is checked
+  - Revisited: Phase 7's database sections landed with it; after Phase 8 the status note, the
+    status table, the test counts and suites, the CI line, the accessibility list and Known Issues
+  - `AGENTS.md` no longer points at a refactor "in flight"
+- [x] Decide whether `ROADMAP.md` stays as a record or is removed once everything is checked
+  - **Stays, as the record.** It is the only place that says *why* (Better Auth over the
+    hand-rolled cookie, `'use cache'` keyed by user id rather than `React.cache`, RHF kept, the
+    soft 404) and lists the bugs each phase found. `CLAUDE.md` and the README point at it
 
 ---
 
@@ -783,12 +870,20 @@ Written per-phase, consolidated here.
 
 Run per phase, not only at the end.
 
-- [ ] `npx tsc --noEmit`
-- [ ] `npm run lint`
-- [ ] `npm run build` — with `cacheComponents: true` this is the real gate: it **fails** on uncached data or runtime APIs outside `<Suspense>`. Expect to iterate
-- [ ] `npm run test` (unit + integration), `npm run test:e2e`, `npm run test:a11y`
-- [ ] Manual spot-check in `npm run dev`: DevTools → Network shows no `api.coingecko.com` requests from the browser (previously three per load) and no CoinGecko URL in the JS bundle; `npx prisma studio` confirms `Watchlist` rows appear
-- [ ] SEO spot-check: view-source on `/crypto/[id]` shows a per-coin `<title>` and OG tags (not the root layout's); `/sitemap.xml` and `/robots.txt` respond; `/dashboard` carries `noindex`
+- [x] `npx tsc --noEmit`
+- [x] `npm run lint`
+- [x] `npm run build` — with `cacheComponents: true` this is the real gate: it **fails** on uncached data or runtime APIs outside `<Suspense>`. Expect to iterate
+- [x] `npm run test` (unit + integration), `npm run test:e2e`, `npm run test:a11y`
+  - Final run, on `test/phase-8-tests`: typecheck and lint clean; build green with the same route
+    table as before; 123 unit, 24 integration, 17 E2E and 7 axe tests green
+- [x] Manual spot-check in `npm run dev`: DevTools → Network shows no `api.coingecko.com` requests from the browser (previously three per load) and no CoinGecko URL in the JS bundle; `npx prisma studio` confirms `Watchlist` rows appear
+  - **Automated instead** (`e2e/server-data.spec.ts`): no request to `api.coingecko.com` and no
+    script containing it, on `/` and `/crypto`. `Watchlist` rows: the integration suite reads them
+    back from Postgres, and the E2E suite sees them survive a reload
+- [x] SEO spot-check: view-source on `/crypto/[id]` shows a per-coin `<title>` and OG tags (not the root layout's); `/sitemap.xml` and `/robots.txt` respond; `/dashboard` carries `noindex`
+  - **Automated instead** (`e2e/seo.spec.ts`): "Bitcoin (BTC) | NexCoin" as the title, `og:title`,
+    `og:url` and the per-coin `og:image`; robots disallows `/api/` and names the sitemap; the
+    sitemap lists coin pages and no private route; `noindex` on `/dashboard` and both auth pages
 
 ---
 
@@ -801,7 +896,8 @@ One branch and one PR per phase (or per coherent group of phases), each merged i
 | 3 | #2 `refactor/phase-3-server-data` |
 | 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
 | 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
-| 7 | `feat/phase-7-postgres` (open) |
+| 7 | #5 `feat/phase-7-postgres` |
+| 8–9 | #6 `test/phase-8-tests` |
 
 For each phase:
 
@@ -839,9 +935,10 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` authenticated as **EliaGiolli
       the full list, rather than signing sessions with a public placeholder. Real values are never
       overridden. Verified: a simulated Vercel production build with **no** variables passes; a
       server started without the secrets answers 500 and logs exactly the two missing ones
-- [ ] **Set `BETTER_AUTH_SECRET` in the Vercel project** (Production and Preview, Sensitive).
+- [x] **Set `BETTER_AUTH_SECRET` in the Vercel project** (Production and Preview, Sensitive).
       Until it is set, **every page returns 500 at runtime**. `DATABASE_URL` is done: Neon's
       integration sets it (Phase 7)
+  - Production answers 200 since PR #5 (see Phase 7); Preview is behind SSO and was not probed
 - [x] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
       filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
       fail. → **Fixed by Phase 7** (Neon)
@@ -853,6 +950,7 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` authenticated as **EliaGiolli
   - Everything except the Prisma chain has a **non-breaking** fix (`npm audit fix`)
   - `prisma`, `@prisma/config`, `effect`, `deepmerge-ts` need **Prisma 7** (major: new client
     generator and driver adapters), so that part is its own piece of work
-- [ ] **`NOTES/` deletion still uncommitted.** Left as intended (only `CLAUDE.md` was restored).
+- [x] **`NOTES/` deletion still uncommitted.** Left as intended (only `CLAUDE.md` was restored).
       The RHF note's "always validate on server" rule gets folded into `CLAUDE.md` in Phase 9;
       Phase 2 implements it regardless
+  - Done in Phase 9: the rule is convention 5 in `CLAUDE.md`, and `NOTES/` is deleted

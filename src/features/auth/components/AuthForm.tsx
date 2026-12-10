@@ -28,10 +28,14 @@ export function AuthForm({ mode }: AuthFormProps) {
   return (
     <Card className="w-full max-w-md shadow-lg bg-white/90">
       <CardHeader>
-        <CardTitle className="text-2xl font-bold">
-          {isRegister ? "Crea il tuo account" : "Accedi al tuo account"}
+        {/* shadcn's CardTitle is a <div>; without the <h2> the form's title
+            was invisible to heading navigation, under the layout's <h1>. */}
+        <CardTitle>
+          <h2 className="text-2xl font-bold">
+            {isRegister ? "Crea il tuo account" : "Accedi al tuo account"}
+          </h2>
         </CardTitle>
-        <CardDescription>
+        <CardDescription className="text-slate-600">
           {isRegister
             ? "Registrati per iniziare a usare la tua dashboard crypto personalizzata."
             : "Inserisci le tue credenziali per accedere alla tua dashboard."}

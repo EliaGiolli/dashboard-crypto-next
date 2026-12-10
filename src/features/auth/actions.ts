@@ -28,7 +28,11 @@ function toFormError(error: unknown, fallback: string): string {
   }
 
   switch (error.body?.code) {
+    // Sign-up throws the second code; matching only the first let Better
+    // Auth's English message through to the form. Caught by the
+    // auth-actions integration test.
     case 'USER_ALREADY_EXISTS':
+    case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
       return 'Esiste già un account con questa email.'
     case 'INVALID_EMAIL_OR_PASSWORD':
     case 'INVALID_PASSWORD':

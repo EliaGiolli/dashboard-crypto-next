@@ -13,7 +13,12 @@ import type { FavoriteSignInLinkProps } from '../types'
  */
 export function FavoriteSignInLink({ coinName }: FavoriteSignInLinkProps) {
   return (
-    <Link href="/auth/login" className={buttonVariants({ variant: 'outline' })}>
+    // `text-slate-900`: the outline variant sets a white background but no
+    // text colour, so the link inherited the table's light text (axe).
+    <Link
+      href="/auth/login"
+      className={`${buttonVariants({ variant: 'outline' })} text-slate-900`}
+    >
       Accedi per salvare
       <span className="sr-only"> {coinName} nei preferiti</span>
     </Link>
