@@ -1,15 +1,77 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
+
+import { pageMetadata } from "@/core/config/siteMetadata";
 
 import {
   DEFAULT_DAYS,
   MarketCapSingleCrypto,
   PriceHistoryChart,
   VolumeHistoryChart,
+  describeCoin,
   getMarketChart,
+  getMarkets,
   parseCurrency,
 } from "@/features/crypto";
+import { coinIdSchema } from "@/features/watchlist";
 import { SkeletonComponent } from "@/shared/ui/SkeletonComponent";
 import type { Currency } from "@/shared/utils";
+
+/** Title for an unknown coin, kept out of search indexes. */
+const NOT_FOUND_METADATA: Metadata = {
+  title: "Criptovaluta non trovata",
+  robots: { index: false },
+};
+
+/**
+ * The coin's display name comes from `getMarkets()` with its defaults: the
+ * same `'use cache'` entry the `/crypto` layout's sidebar already reads, so
+ * the metadata costs no extra CoinGecko request. The chart series the page
+ * fetches carry no name at all, so they could not supply a title.
+ *
+ * Reading `params` defers this to request time under `cacheComponents`. That
+ * needs no extra marker: the page already defers its charts behind
+ * `<Suspense>`, so the metadata streams in alongside them. Crawlers Next
+ * recognises (`htmlLimitedBots`) get it blocking, in the initial `<head>`.
+ *
+ * Existence is checked with the page's own `getMarketChart` call and
+ * arguments, so it is the same cache entry and still one request. An unknown
+ * coin gets a "not found" title and `noindex` instead of a name invented from
+ * its id; Next adds `noindex` itself when the page calls `notFound()`, but the
+ * title is ours to get right.
+ */
+export async function generateMetadata(
+  props: PageProps<"/crypto/[id]">
+): Promise<Metadata> {
+  const { id } = await props.params;
+  if (!coinIdSchema.safeParse(id).success) return NOT_FOUND_METADATA;
+
+  const { currency } = await props.searchParams;
+
+  // Metadata must never be what takes the page down: if CoinGecko is
+  // rate-limiting or unreachable, assume the coin exists and fall back to a
+  // name derived from the id. The page reports the outage itself.
+  const [markets, chart] = await Promise.all([
+    getMarkets().catch(() => []),
+    getMarketChart(id, DEFAULT_DAYS, parseCurrency(currency)).catch(
+      () => undefined
+    ),
+  ]);
+
+  if (chart === null) return NOT_FOUND_METADATA;
+
+  const path = `/crypto/${encodeURIComponent(id)}` as const;
+  const text = describeCoin(id, markets, DEFAULT_DAYS);
+
+  return pageMetadata({
+    ...text,
+    path,
+    // This segment's own opengraph-image.tsx. Passed explicitly: once
+    // `images` is set in metadata, Next does not fall back to the file.
+    image: { url: `${path}/opengraph-image`, alt: `${text.title} su NexCoin` },
+  });
+}
 
 /**
  * One cached request feeds all three charts. Each chart used to call
@@ -24,6 +86,10 @@ async function CoinCharts({
   currency: Currency;
 }) {
   const data = await getMarketChart(id, DEFAULT_DAYS, currency);
+  // `null` only for a CoinGecko 404. A rate limit or outage still throws, and
+  // reaches `crypto/error.tsx`, where "Riprova" can actually succeed.
+  if (!data) notFound();
+
   const shared = { data, coinId: id, currency, days: DEFAULT_DAYS };
 
   return (
@@ -47,6 +113,10 @@ async function CoinCharts({
  */
 export default async function CoinPage(props: PageProps<"/crypto/[id]">) {
   const { id } = await props.params;
+  // Not shaped like a CoinGecko id: no such coin, and no request needed to
+  // know that.
+  if (!coinIdSchema.safeParse(id).success) notFound();
+
   const { currency } = await props.searchParams;
 
   return (

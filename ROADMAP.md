@@ -489,23 +489,167 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 
 ### Metadata
 
-- [ ] Root layout: `metadataBase`, `openGraph`, `twitter`, `title.template` (`'%s | NexCoin'`)
-- [ ] Static `metadata` on `/crypto`, `/auth/*`, `/dashboard`
-- [ ] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
-- [ ] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
-- [ ] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
-- [ ] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
-- [ ] `dashboard` and `auth` routes get `robots: { index: false }`
+- [x] Root layout: `metadataBase`, `openGraph`, `twitter`, `title.template` (`'%s | NexCoin'`)
+  - Constants live in `core/config/siteMetadata.ts`. `metadataBase` reuses `BETTER_AUTH_URL`, which
+    Better Auth already requires to be the app's public origin, instead of adding a second variable
+    that would have to stay identical to it
+  - `baseOpenGraph` (`siteName`, `locale: it_IT`, `type`) is exported for routes to spread: metadata
+    merges **shallowly**, so a route-level `openGraph` replaces the root's object wholesale
+  - **No `og:url` at the root**, deliberately. Every child route without its own `openGraph`
+    inherits that object, and the first build showed `/crypto` advertising `og:url` = the homepage
+  - `twitter.card` is `summary_large_image` ahead of `opengraph-image.tsx`, which Next attaches to
+    both `og:image` and `twitter:image` automatically
+  - Verified on a production build: `/` and `/crypto` render the title, description, OG and Twitter
+    tags. Every route still reads plain `NexCoin` until the next item adds per-route titles
+- [x] Static `metadata` on `/crypto`, `/auth/*`, `/dashboard`
+  - Built by `pageMetadata({ title, description, path })` in `core/config/siteMetadata.ts`.
+    `title.template` only reaches `<title>`: `og:title` and `twitter:title` would otherwise be
+    inherited verbatim from the root (plain "NexCoin" on every share card), so the helper applies
+    the template to them too, and re-spreads `baseOpenGraph` / `baseTwitter` against shallow merging
+  - Set on the **pages**, not on `crypto/layout.tsx`: a page is a terminal segment, so
+    `/crypto/[id]` does not inherit `/crypto`'s og:url
+- [x] **Per-route `og:url`** (requested in review) on `/`, `/crypto`, `/auth/login`,
+      `/auth/register`, `/dashboard`, resolved against `metadataBase`. `/crypto/[id]` gets its own
+      in the `generateMetadata` item below; until then it carries no og:url rather than a wrong one
+  - Verified on a production build: each route renders its own `<title>`, `og:title`,
+    `twitter:title` and an absolute `og:url`. Signed out, `/dashboard` 307s to `/auth/login` as
+    expected, so its tags were checked by type and unit test, not in the browser
+- [x] `generateMetadata` on `/crypto/[id]` — reuse the same cached data call the page uses, so it is fetched once and shared
+  - **Reuses `getMarkets()`, not the page's `getMarketChart()`**: the chart series carry no coin
+    name, so they cannot title the page. `getMarkets()` with its defaults is the exact
+    `'use cache'` entry the `/crypto` layout's sidebar already reads, so it is still fetched once
+  - Wording in a pure `features/crypto/lib/coinMetadata.ts` (`describeCoin`): "Bitcoin (BTC)" for
+    a listed coin, a humanized id ("binance-coin" → "Binance Coin") otherwise. Unit-tested
+  - `getMarkets()` failing falls back to the humanized id: metadata must never be what takes the
+    page down when CoinGecko rate-limits
+  - Reading `params` defers metadata to request time under `cacheComponents`; no marker needed,
+    because the page already defers its charts behind `<Suspense>`
+  - og:url is `/crypto/<id>`, completing the per-route og:url item above
+  - Verified on a production build, as a browser and as Twitterbot: `Bitcoin (BTC) | NexCoin`,
+    matching description, og/twitter titles and `og:url`
+- [x] **Found while verifying:** an unknown id (`/crypto/some-unknown-coin`) answers **200** with
+      an indexable title — a soft 404. The page should `notFound()` when CoinGecko has no such coin
+  - It was worse than a title: CoinGecko answers `404 {"error":"coin not found"}`, `fetchJson`
+    threw on it, and the page showed `crypto/error.tsx` with the raw API message and a "Riprova"
+    that could never succeed
+  - `getMarketChart` now returns `null` **only for a 404** (`classifyStatus` in `endpoints.ts`,
+    unit-tested). A 429 or 5xx still throws to `error.tsx`, so a rate limit cannot turn Bitcoin into
+    a cached "not found". `null` is a normal cached value, so a repeated bad id is not re-fetched
+  - The page calls `notFound()` on `null`, and before any request for ids that fail
+    `coinIdSchema` (now exported from the watchlist barrel; the app layer may import any feature)
+  - New `crypto/[id]/not-found.tsx`, inside the `/crypto` layout so the sidebar stays
+  - `generateMetadata` checks existence with the page's own `getMarketChart` arguments (same cache
+    entry, still one request): unknown coins get "Criptovaluta non trovata" and `noindex`
+  - **Still a 200, by design.** Under `cacheComponents` the shell streams before the lookup
+    finishes, and the status cannot change after that; Next injects `noindex` instead, which its
+    docs give as the correct soft 404. A real 404 would need a CoinGecko call in `proxy.ts` before
+    every coin page — latency on every valid page against a rate-limited API — so it was not done
+  - Verified on a production build, as a browser and as Twitterbot: `/crypto/bitcoin` renders its
+    three charts with its own title and no `noindex`; `/crypto/some-unknown-coin` and
+    `/crypto/NOT_A_SLUG!` render the not-found page, title and `noindex`
+- [x] `app/sitemap.ts` and `app/robots.ts` — sitemap enumerates top coins from cached `getMarkets()`
+  - Sitemap lists `/`, `/crypto` and one `/crypto/<id>` per top coin. `getMarkets()` with its
+    defaults is the sidebar's cache entry, so no extra request. Entries built by a pure
+    `core/config/sitemapEntries.ts`, unit-tested
+  - The whole function is `'use cache'` + `cacheLife('hours')` (build: `Revalidate 1h`). Otherwise
+    a build during a CoinGecko outage would bake a coin-less sitemap in until the next deploy; the
+    outage path still publishes the static routes rather than failing
+  - URLs are absolute (`metadataBase` does not reach sitemap.xml or robots.txt), via
+    `absoluteUrl()`, which keeps a base path the way `metadataBase` does
+  - No `lastModified`: there is no honest value, and a per-build timestamp says nothing
+  - **robots.txt disallows only `/api/`.** `/dashboard` and `/auth/*` are left crawlable on purpose:
+    the `noindex` item below only works if crawlers can fetch the page and read the tag. A
+    `Disallow` would hide the tag, and a linked disallowed URL can still be indexed without content
+  - Both files are prerendered, so `BETTER_AUTH_URL` must be the production origin **at build
+    time**, not only at runtime
+  - Verified on a production build: `/robots.txt` and `/sitemap.xml` respond 200 with the right
+    content types; the sitemap has 12 URLs (2 static + 10 coins)
+- [x] `app/opengraph-image.tsx` via `ImageResponse` from `next/og`; per-coin OG images under `crypto/[id]/` if worthwhile
+  - Site-wide card (name + description), static at build. Per-coin card judged worthwhile — coin
+    pages are what gets shared — with logo, name and symbol from the sidebar's cached
+    `getMarkets()` entry (no extra request). **No price on the card**: platforms cache share
+    images for days, so it would be stale almost as soon as it was posted
+  - Logo inlined as a data: URL with a try/catch, so a slow or failing image host produces a card
+    without a logo instead of a broken image
+  - Shared layout in `shared/ui/OgCard.tsx` (Satori: inline styles, flexbox only)
+  - **Two inheritance traps, both found on the build, not in the docs:**
+    - A route that sets its own `openGraph`/`twitter` (every `pageMetadata()` route) loses the
+      file-based image, so `/crypto` and `/auth/*` shared with **no image**. `baseOpenGraph` /
+      `baseTwitter` now carry the default image
+    - Once `images` is set in metadata, a closer `opengraph-image` file is **ignored**, despite the
+      docs saying file-based metadata has priority: `/crypto/bitcoin` showed the site-wide card.
+      `pageMetadata({ image })` now takes the route's own image, and `crypto/[id]` passes it with a
+      per-coin alt text ("Bitcoin (BTC) su NexCoin")
+  - Explicit image URLs lose the build hash Next appends to file-based ones (`?3e35…`), so a
+    redesigned card may take longer to refresh in platform caches. Acceptable for now
+  - Verified on a production build: `/`, `/crypto`, `/auth/*` reference `/opengraph-image`;
+    `/crypto/bitcoin` references its own card; all image routes return 200 `image/png`, and both
+    cards were opened and checked visually
+- [x] **Next 16 breaking change:** in `opengraph-image`, `twitter-image`, `icon` and `apple-icon`, `params` and `id` are now **Promises** and must be awaited (same for `id` in `sitemap` with `generateSitemaps`). A copied Next 15 snippet silently renders `[object Promise]`
+  - Honoured in `crypto/[id]/opengraph-image.tsx`, which awaits `params`; no `generateSitemaps` or
+    `generateImageMetadata` in use, so nothing else is affected
+- [x] `dashboard` and `auth` routes get `robots: { index: false }`
+  - `NOINDEX_ROBOTS` (`index: false, follow: true`) in `siteMetadata.ts`. `/auth` gets it on its
+    **layout**, so any future auth page is covered; the pages set no `robots`, so it survives the
+    shallow merge. `/dashboard` sets it on the page next to its `pageMetadata()`
+  - Pairs with `robots.ts`, which leaves both routes crawlable so the tag can be read
+  - Verified on a production build against a throwaway DB (a real sign-up, so `/dashboard` rendered
+    instead of redirecting): `/auth/login`, `/auth/register` and `/dashboard` emit
+    `noindex, follow`; `/` and `/crypto` emit no robots tag
+- [x] Italian copy typos: "efficente" → "efficiente" (site description, so also every share card),
+      "cryptovaluta" → "criptovaluta" (`About` image alt)
+- [x] **Not typos, but inconsistent:** `auth/layout.tsx`'s headline and paragraph and the footer's
+      "CryptoDashboard. All rights reserved." are still in **English**, and the footer names the
+      app "CryptoDashboard" rather than NexCoin. Needs Italian copy, so left for a copy decision
+  - `/auth` headline: "Cerchi la dashboard crypto perfetta? L'hai trovata!" (a question rather
+    than "Stanco di…", which would have been gendered); paragraph rewritten in Italian, same claim
+  - Footer heading and copyright now say **NexCoin**; "Tutti i diritti riservati."
 
 ### Accessibility fixes (all verified in the current code)
 
-- [ ] `src/app/layout.tsx:30` — `<html lang="en">` while **every string in the UI is Italian**. Screen readers pick pronunciation from this. Should be `lang="it"`
+- [x] `src/app/layout.tsx:30` — `<html lang="en">` while **every string in the UI is Italian**. Screen readers pick pronunciation from this. Should be `lang="it"`
+  - Done. `global-error.tsx` (which renders its own `<html>`) was already `lang='it'`; `og:locale` is `it_IT`
 - [x] `src/app/crypto/page.tsx:7` — `aria-labelledby="main-title"` points at an id **nothing in that subtree renders**; the region has no accessible name *(done in Phase 3)*
 - [x] `TableCryptoData` — the `columns` array renders **6** `<th>` cells but the "Volume totale" `<td>` is `hidden md:table-cell`, so on mobile every body row has **5** cells against 6 headers. Hide the matching `<th>` at the same breakpoint *(done in Phase 3)*
-- [~] `TableCryptoData` — the only heading is an `<h3>` outside the table, so `/crypto` has **no `<h1>`** and heading order starts at 3. `<h1>` added and the `<h3>` promoted to `<h2>` in Phase 3; **`<caption>` still to do**
+- [x] `TableCryptoData` — the only heading is an `<h3>` outside the table, so `/crypto` has **no `<h1>`** and heading order starts at 3. `<h1>` added and the `<h3>` promoted to `<h2>` in Phase 3; **`<caption>` still to do**
+  - `<caption>` added, visually hidden (`sr-only`): the `<h2>` already says it on screen. It names the
+    table and adds what the heading does not — what the columns hold and **which currency** the
+    figures are in, which was otherwise only implied by the currency symbol. Unit-tested via
+    `getByRole('table', { name })`
 - [x] `About.tsx` / `ChartView.tsx` — navigation as `<Button onClick={() => router.push('/crypto')}>`. A button is not a link: no middle-click, no open-in-new-tab, announced as "button". Both are now `<Link>` styled with `buttonVariants()` and are server components *(done in Phase 3)*
-- [ ] `error.tsx` / `crypto/error.tsx` — `text-slate-200` and `text-red-400` on `bg-red-200` both fail WCAG AA contrast; error text should be in an `aria-live`/`role="alert"` region
+- [x] `error.tsx` / `crypto/error.tsx` — `text-slate-200` and `text-red-400` on `bg-red-200` both fail WCAG AA contrast; error text should be in an `aria-live`/`role="alert"` region
+  - The two files were identical; both now render `shared/ui/ErrorFallback.tsx`. `crypto/error.tsx`
+    stays as its own boundary so an error keeps the `/crypto` layout (sidebar) usable
+  - Contrast, measured: heading 2.60 → **7.60**, message 1.91 → **13.37**, base text 1.17 → gone
+    (red-800 / slate-800 / slate-600 on red-50; button white on red-600 already 4.83)
+  - Heading and message in a `role="alert"` region; "Riprova" kept outside it so it is not read as
+    part of the announcement. Icon and emoji `aria-hidden`
+  - **Fixed Italian message instead of `error.message`**: in production Next swaps Server Component
+    errors for a generic English sentence, in dev the raw text ("CoinGecko request failed…") means
+    nothing to a user, and either would be read with Italian pronunciation under `lang="it"`. The
+    full error still goes to the console; the digest is shown to match a report to the server log
+  - Verified in a browser against a production build with CoinGecko unreachable: the alert region,
+    message and digest render inside the `/crypto` layout; computed colours match. Unit-tested
+- [x] **Found while verifying:** the footer's GitHub and Twitter icon links have **no accessible
+      name** (the snapshot lists them as bare `link`). Needs an `aria-label` each
+  - `aria-label="NexCoin su GitHub (si apre in una nuova scheda)"` (and Twitter), icons
+    `aria-hidden`. The hrefs are still the placeholder `https://github.com` / `https://twitter.com`:
+    **replace them with the real profiles**, or remove the links
+  - Also found: the copyright line was gray-500 on slate-800, **3.03:1**, under AA for small text.
+    Now slate-400, 5.71:1
+  - Verified in a browser on a production build: `/auth/login` shows the Italian copy, the footer
+    links read with their labels, copyright in slate-400
 - [x] Charts — Recharts output is inert to assistive tech. Each container is now `role="img"` with a meaningful `aria-label` *(done in Phase 3)*; **pairing the `/crypto` charts with the table as a text alternative is still to do**
+  - **Done.** Every `ChartCard` now *requires* a `data` prop, rendered by `ChartDataTable` as a
+    native `<details>` ("Mostra i dati del grafico") holding a real `<table>` with an `sr-only`
+    caption. No client JS, no space used until opened, useful to sighted users wanting exact figures
+  - Landing-page markets charts: one row per coin, full (not compact) values — the same figures the
+    `/crypto` table shows
+  - Per-coin history charts: **a summary, not a row per point** — 7 days is ~168 hourly points,
+    which no one listens to row by row. Start, end, low, high (each with its day) and the change
+    over the period, from a pure `summarizeSeries()` in `lib/chart-data.ts`
+  - Unit-tested (`summarizeSeries`, the disclosure and its table). Verified in a browser on a
+    production build: `/` shows two 10-row tables, `/crypto/bitcoin` three 5-row summaries
 
 ---
 
@@ -557,6 +701,32 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **Eli
 ---
 
 ## Open items
+
+- [x] **Vercel builds failed on `main` too:** the project had no environment variables, and every
+      one of the four was required at build time. This PR made it fail earlier (the root layout now
+      reads the site URL), not newly
+  - `COINGECKO_API_URL` now defaults to the public API: not a secret, identical everywhere
+  - `BETTER_AUTH_URL` is derived on Vercel from its system variables when unset
+    (`withPlatformDefaults`): production → `VERCEL_PROJECT_PRODUCTION_URL`, preview → branch URL,
+    else deployment URL. An explicit value (custom domain) always wins; off Vercel it is still
+    required. Better Auth's server does not read `VERCEL_URL` itself
+  - Verified by simulating a Vercel preview build: with nothing set, only `BETTER_AUTH_SECRET` and
+    `DATABASE_URL` are reported; with those two, the build passes and robots.txt carries the
+    deployment URL
+- [x] **`next build` no longer needs any variable.** During the build only (`NEXT_PHASE ===
+      'phase-production-build'`), missing `DATABASE_URL` / `BETTER_AUTH_SECRET` get
+      `BUILD_PLACEHOLDERS`: prerendering touches neither the database nor session signing. At
+      runtime `NEXT_PHASE` is unset, so a deployment without the real values still fails fast with
+      the full list, rather than signing sessions with a public placeholder. Real values are never
+      overridden. Verified: a simulated Vercel production build with **no** variables passes; a
+      server started without the secrets answers 500 and logs exactly the two missing ones
+- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and
+      Preview). The build passes without them, but **every page returns 500 at runtime** until they
+      are set
+- [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
+      filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
+      fail. Production needs a hosted database (Postgres: change the Prisma provider, add the
+      adapter, re-create migrations)
 
 - [x] ~~`.env` does not exist~~ — generated in Phase 0 with a locally created 32-byte secret,
       alongside a committed `.env.example`

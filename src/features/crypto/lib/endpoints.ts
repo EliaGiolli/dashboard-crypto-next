@@ -64,3 +64,18 @@ export function buildMarketChartUrl(
 
   return `${base}/coins/${encodeURIComponent(id)}/market_chart?${params}`
 }
+
+export type ResponseOutcome = 'ok' | 'not-found' | 'error'
+
+/**
+ * What a CoinGecko status means for a single-coin request.
+ *
+ * Only a 404 means the coin does not exist. A 429 (the free tier's rate
+ * limit) or a 5xx is a temporary failure: treating it as "not found" would
+ * show Bitcoin as non-existent, and cache that, every time CoinGecko is busy.
+ */
+export function classifyStatus(status: number): ResponseOutcome {
+  if (status >= 200 && status < 300) return 'ok'
+  if (status === 404) return 'not-found'
+  return 'error'
+}

@@ -1,6 +1,10 @@
 import 'server-only'
 
-import { envSchema, type Env } from '@/core/schema/parserSchema'
+import {
+  envSchema,
+  withPlatformDefaults,
+  type Env,
+} from '@/core/schema/parserSchema'
 
 /**
  * Parses and validates process.env once, at module load.
@@ -10,7 +14,7 @@ import { envSchema, type Env } from '@/core/schema/parserSchema'
  * `undefined` in a fetch URL or a silently unsigned session.
  */
 function parseEnv(): Env {
-  const result = envSchema.safeParse(process.env)
+  const result = envSchema.safeParse(withPlatformDefaults(process.env))
 
   if (!result.success) {
     const issues = result.error.issues

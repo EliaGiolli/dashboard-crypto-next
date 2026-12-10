@@ -31,7 +31,7 @@ function About() {
       <div className="flex-1">
         <Image
           src={CryptoImg}
-          alt="Un'immagine di una cryptovaluta davanti a un grafico a barre"
+          alt="Un'immagine di una criptovaluta davanti a un grafico a barre"
           className="w-full rounded-lg"
           // Above the fold and the page's LCP element.
           priority

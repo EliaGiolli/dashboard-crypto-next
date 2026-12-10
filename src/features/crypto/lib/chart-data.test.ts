@@ -5,6 +5,7 @@ import {
   toMarketsSeries,
   toPriceSeries,
   toSeries,
+  summarizeSeries,
   toVolumeSeries,
 } from './chart-data'
 import type { MarketChartData } from '../types'
@@ -68,5 +69,49 @@ describe('toMarketsSeries', () => {
     expect(toMarketsSeries(markets, 'total_volume').map((p) => p.y)).toEqual([
       40, 20,
     ])
+  })
+})
+
+describe('summarizeSeries', () => {
+  const points = [
+    { x: '01/03', y: 100 },
+    { x: '02/03', y: 80 },
+    { x: '03/03', y: 150 },
+    { x: '04/03', y: 120 },
+  ]
+
+  it('reports start, end, low and high with the day each happened', () => {
+    expect(summarizeSeries(points)).toMatchObject({
+      first: { x: '01/03', y: 100 },
+      last: { x: '04/03', y: 120 },
+      min: { x: '02/03', y: 80 },
+      max: { x: '03/03', y: 150 },
+    })
+  })
+
+  it('computes the change over the whole period, not the range', () => {
+    expect(summarizeSeries(points)?.changePercent).toBeCloseTo(20)
+  })
+
+  it('reports a fall as a negative change', () => {
+    expect(
+      summarizeSeries([
+        { x: 'a', y: 200 },
+        { x: 'b', y: 150 },
+      ])?.changePercent
+    ).toBeCloseTo(-25)
+  })
+
+  it('has no change when the series starts at zero', () => {
+    expect(
+      summarizeSeries([
+        { x: 'a', y: 0 },
+        { x: 'b', y: 10 },
+      ])?.changePercent
+    ).toBeNull()
+  })
+
+  it('is null for an empty series', () => {
+    expect(summarizeSeries([])).toBeNull()
   })
 })

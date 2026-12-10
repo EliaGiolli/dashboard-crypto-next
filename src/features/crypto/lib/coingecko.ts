@@ -11,6 +11,7 @@ import {
   DEFAULT_LIMIT,
   buildMarketChartUrl,
   buildMarketsUrl,
+  classifyStatus,
 } from './endpoints'
 import type { CryptoMarket, MarketChartData } from '../types'
 
@@ -42,6 +43,27 @@ async function fetchJson<T>(url: string, description: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
+/**
+ * Like `fetchJson`, but a 404 resolves to `null` instead of throwing.
+ * Every other failure still throws, so the route's `error.tsx` handles it.
+ */
+async function fetchJsonOrNull<T>(
+  url: string,
+  description: string
+): Promise<T | null> {
+  const response = await fetch(url)
+  const outcome = classifyStatus(response.status)
+
+  if (outcome === 'not-found') return null
+  if (outcome === 'error') {
+    throw new Error(
+      `CoinGecko request failed for ${description}: ${response.status} ${response.statusText}`
+    )
+  }
+
+  return response.json() as Promise<T>
+}
+
 /** Top coins by market cap, in the requested currency. */
 export async function getMarkets(
   limit: number = DEFAULT_LIMIT,
@@ -56,16 +78,24 @@ export async function getMarkets(
   )
 }
 
-/** Historical price, market-cap and volume series for a single coin. */
+/**
+ * Historical price, market-cap and volume series for a single coin, or
+ * `null` when CoinGecko has no coin with that id.
+ *
+ * Returning `null` rather than calling `notFound()` here keeps the miss a
+ * normal cached value: a repeated bad id is answered from the cache for a
+ * minute instead of re-hitting a rate-limited API. The caller decides what
+ * "not found" looks like.
+ */
 export async function getMarketChart(
   id: string,
   days: number = DEFAULT_DAYS,
   currency: Currency = DEFAULT_CURRENCY
-): Promise<MarketChartData> {
+): Promise<MarketChartData | null> {
   'use cache'
   cacheLife('minutes')
 
-  return fetchJson<MarketChartData>(
+  return fetchJsonOrNull<MarketChartData>(
     buildMarketChartUrl(env.COINGECKO_API_URL, id, days, currency),
     `market chart for "${id}"`
   )

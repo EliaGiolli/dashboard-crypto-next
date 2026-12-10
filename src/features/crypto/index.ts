@@ -10,8 +10,10 @@ export {
   DEFAULT_LIMIT,
   buildMarketChartUrl,
   buildMarketsUrl,
+  classifyStatus,
   parseCurrency,
 } from './lib/endpoints'
+export { describeCoin } from './lib/coinMetadata'
 
 export { default as TableCryptoData } from './components/TableCryptoData'
 export { default as SidebarWrapper } from './components/SidebarWrapper'

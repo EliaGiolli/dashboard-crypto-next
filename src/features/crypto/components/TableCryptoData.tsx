@@ -15,6 +15,11 @@ interface TableCryptoDataProps {
   watchlist: string[] | null
 }
 
+const CURRENCY_NAMES: Record<Currency, string> = {
+  usd: 'dollari statunitensi (USD)',
+  eur: 'euro (EUR)',
+}
+
 /** The 24h change, coloured and arrowed; a plain dash when CoinGecko has none. */
 function PriceChange({ value }: { value: number | null }) {
   if (value === null) {
@@ -53,6 +58,17 @@ export default function TableCryptoData({
         Top {markets.length} Criptovalute per Market Cap
       </h2>
       <table className="min-w-full border-collapse text-sm md:text-base">
+        {/*
+          The table's own accessible name, announced when a screen reader
+          enters it or lists the page's tables. Visually hidden because the
+          <h2> above already says it on screen; it adds what the heading does
+          not: what the columns hold, and in which currency.
+        */}
+        <caption className="sr-only">
+          Le prime {markets.length} criptovalute per capitalizzazione di
+          mercato: prezzo, capitalizzazione, volume totale e variazione di
+          prezzo nelle ultime 24 ore, in {CURRENCY_NAMES[currency]}.
+        </caption>
         <thead className="bg-slate-700 text-slate-100">
           <tr>
             <th scope="col" className="px-4 py-3 text-left text-violet-500 font-semibold uppercase tracking-wider">

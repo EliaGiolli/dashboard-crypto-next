@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildMarketChartUrl, buildMarketsUrl, parseCurrency } from './endpoints'
+import {
+  buildMarketChartUrl,
+  buildMarketsUrl,
+  classifyStatus,
+  parseCurrency,
+} from './endpoints'
 
 const BASE = 'https://api.coingecko.com/api/v3'
 
@@ -55,4 +60,23 @@ describe('buildMarketChartUrl', () => {
       '/coins/foo%2Fbar%3Fx%3D1/market_chart'
     )
   })
+})
+
+describe('classifyStatus', () => {
+  it('treats 2xx as ok', () => {
+    expect(classifyStatus(200)).toBe('ok')
+  })
+
+  it('treats only a 404 as a coin that does not exist', () => {
+    expect(classifyStatus(404)).toBe('not-found')
+  })
+
+  // The regression that would break real pages: a rate limit or outage
+  // turning Bitcoin into a cached "not found".
+  it.each([429, 500, 502, 503, 400, 401])(
+    'treats %i as a temporary error, not a missing coin',
+    (status) => {
+      expect(classifyStatus(status)).toBe('error')
+    }
+  )
 })
