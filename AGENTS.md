@@ -10,5 +10,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## This project
 
-Installed Next.js is **16.3.5**. See `CLAUDE.md` for repo architecture and conventions, and
-`ROADMAP.md` for the refactor currently in flight on `refactor/feature-architecture`.
+Installed Next.js is **16.3.5**. See `CLAUDE.md` for repo architecture, conventions and testing,
+and `ROADMAP.md` for the record of the refactor (Phases 0–9) and the reasons behind its decisions.
