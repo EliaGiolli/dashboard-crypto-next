@@ -7,7 +7,7 @@ import { env } from '@/core/config/envParser'
 export const SITE_NAME = 'NexCoin'
 
 export const SITE_DESCRIPTION =
-  'NexCoin - la dashboard più efficente per gestire le tue crypto'
+  'NexCoin - la dashboard più efficiente per gestire le tue crypto'
 
 /** The root layout's `title.template`. `%s` is the route's own title. */
 export const TITLE_TEMPLATE = `%s | ${SITE_NAME}`
