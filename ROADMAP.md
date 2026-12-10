@@ -694,7 +694,7 @@ integration suites are written against the final database.
       (`prisma migrate diff --from-empty --to-schema-datamodel --script`, so no shadow DB). No data
       to keep: `dev.db` was reset in Phase 2
 - [ ] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
-- [ ] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
+- [x] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
       leftover `file:` URL fails fast); optional `DATABASE_URL_UNPOOLED`;
       `BUILD_PLACEHOLDERS.DATABASE_URL` becomes a `postgresql://` placeholder
 - [ ] `vercel-build` script = `prisma migrate deploy && next build`, so each production and

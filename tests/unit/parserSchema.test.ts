@@ -9,7 +9,7 @@ import {
 
 const valid = {
   NODE_ENV: 'development',
-  DATABASE_URL: 'file:./dev.db',
+  DATABASE_URL: 'postgresql://nexcoin:secret@localhost:5432/nexcoin-db',
   COINGECKO_API_URL: 'https://api.coingecko.com/api/v3',
   BETTER_AUTH_SECRET: 'a'.repeat(32),
   BETTER_AUTH_URL: 'http://localhost:3000',
@@ -54,6 +54,55 @@ describe('envSchema', () => {
     if (!result.success) {
       expect(result.error.issues.length).toBeGreaterThanOrEqual(4)
     }
+  })
+})
+
+describe('database URLs', () => {
+  const issuesFor = (env: Record<string, string>) => {
+    const result = envSchema.safeParse(env)
+    return result.success ? [] : result.error.issues
+  }
+
+  it.each(['postgres://u:p@host:5432/db', 'postgresql://u:p@host:5432/db'])(
+    'accepts %s',
+    (url) => {
+      expect(envSchema.safeParse({ ...valid, DATABASE_URL: url }).success).toBe(true)
+    }
+  )
+
+  it('rejects a leftover SQLite URL and names the variable', () => {
+    const issues = issuesFor({ ...valid, DATABASE_URL: 'file:./dev.db' })
+    expect(issues).toHaveLength(1)
+    expect(issues[0].path).toEqual(['DATABASE_URL'])
+    expect(issues[0].message).toMatch(/SQLite is no longer supported/)
+  })
+
+  it('treats DATABASE_URL_UNPOOLED as optional', () => {
+    expect(envSchema.parse(valid).DATABASE_URL_UNPOOLED).toBeUndefined()
+  })
+
+  it('treats an empty DATABASE_URL_UNPOOLED as unset', () => {
+    const result = envSchema.safeParse({ ...valid, DATABASE_URL_UNPOOLED: '' })
+    expect(result.success).toBe(true)
+    expect(result.data?.DATABASE_URL_UNPOOLED).toBeUndefined()
+  })
+
+  it('validates DATABASE_URL_UNPOOLED like DATABASE_URL when set', () => {
+    const issues = issuesFor({ ...valid, DATABASE_URL_UNPOOLED: 'file:./dev.db' })
+    expect(issues.map((issue) => issue.path)).toEqual([['DATABASE_URL_UNPOOLED']])
+
+    const direct = 'postgresql://u:p@ep-direct.neon.tech/db?sslmode=require'
+    expect(envSchema.parse({ ...valid, DATABASE_URL_UNPOOLED: direct }).DATABASE_URL_UNPOOLED).toBe(
+      direct
+    )
+  })
+
+  it('has a build placeholder that is itself a valid Postgres URL', () => {
+    const result = envSchema.safeParse({
+      ...valid,
+      DATABASE_URL: BUILD_PLACEHOLDERS.DATABASE_URL,
+    })
+    expect(result.success).toBe(true)
   })
 })
 
@@ -138,17 +187,17 @@ describe('withPlatformDefaults', () => {
     const resolved = withPlatformDefaults({
       NEXT_PHASE: 'phase-production-build',
       BETTER_AUTH_SECRET: 'a'.repeat(40),
-      DATABASE_URL: 'postgres://real',
+      DATABASE_URL: 'postgres://real@db.example:5432/app',
     })
     expect(resolved.BETTER_AUTH_SECRET).toBe('a'.repeat(40))
-    expect(resolved.DATABASE_URL).toBe('postgres://real')
+    expect(resolved.DATABASE_URL).toBe('postgres://real@db.example:5432/app')
     expect(resolved.BETTER_AUTH_SECRET).not.toBe(BUILD_PLACEHOLDERS.BETTER_AUTH_SECRET)
   })
 
   it('makes a Vercel build valid with only the two real secrets set', () => {
     const result = envSchema.safeParse(
       withPlatformDefaults({
-        DATABASE_URL: 'file:./dev.db',
+        DATABASE_URL: 'postgresql://nexcoin:secret@localhost:5432/nexcoin-db',
         BETTER_AUTH_SECRET: 'a'.repeat(32),
         VERCEL_ENV: 'preview',
         VERCEL_URL: 'nexcoin-abc123-team.vercel.app',

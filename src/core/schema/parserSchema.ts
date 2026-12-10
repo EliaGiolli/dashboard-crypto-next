@@ -10,13 +10,42 @@ import { z } from 'zod'
  */
 export const DEFAULT_COINGECKO_API_URL = 'https://api.coingecko.com/api/v3'
 
+/**
+ * A PostgreSQL connection string. Prisma accepts both schemes. Checked by
+ * prefix because a leftover SQLite `file:./dev.db` from before Phase 7 would
+ * otherwise pass a plain non-empty check and only fail on the first query,
+ * with a Prisma error that does not name the variable.
+ */
+const postgresUrl = (name: string) =>
+  z
+    .string()
+    .min(1, `${name} is required`)
+    .regex(
+      /^postgres(ql)?:\/\//,
+      `${name} must be a postgres:// or postgresql:// URL (SQLite is no longer supported)`
+    )
+
 export const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
 
-  /** Prisma connection string, e.g. file:./dev.db */
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /**
+   * Prisma's runtime connection. On Vercel, Neon's integration sets it to the
+   * pooled URL; locally, e.g. postgresql://user:pass@localhost:5432/nexcoin-db
+   */
+  DATABASE_URL: postgresUrl('DATABASE_URL'),
+
+  /**
+   * Neon's direct (non-pooled) URL. Only the Prisma CLI uses it, to run
+   * migrations (see prisma.config.ts); validated here so a malformed value is
+   * caught too. Unset locally, where there is no pooler. An empty value
+   * counts as unset, as it does in prisma.config.ts.
+   */
+  DATABASE_URL_UNPOOLED: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    postgresUrl('DATABASE_URL_UNPOOLED').optional()
+  ),
 
   /**
    * CoinGecko REST base URL, without a trailing slash. Defaults to the public
@@ -75,7 +104,9 @@ const NEXT_BUILD_PHASE = 'phase-production-build'
  * with a secret anyone can read here.
  */
 export const BUILD_PLACEHOLDERS = {
-  DATABASE_URL: 'file:./build-placeholder.db',
+  // Must still pass `postgresUrl`. Nothing connects to it: Prisma Client
+  // only opens a connection on the first query.
+  DATABASE_URL: 'postgresql://build:placeholder@localhost:5432/build-placeholder',
   BETTER_AUTH_SECRET: 'build-placeholder-never-used-at-runtime-0000',
 } as const
 

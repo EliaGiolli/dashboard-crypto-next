@@ -31,6 +31,7 @@ export default defineConfig({
     // dotenv above fills both in from .env and never overrides a value that
     // is already set, which is how the integration suite points the CLI at
     // its throwaway schema.
-    url: process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL ?? MISSING_URL,
+    // `||`, not `??`: an empty value (DATABASE_URL_UNPOOLED="") counts as unset.
+    url: process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || MISSING_URL,
   },
 });
