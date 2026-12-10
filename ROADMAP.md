@@ -4,7 +4,7 @@ Working document for the `refactor/feature-architecture` branch. Checkboxes are 
 phase lands, committed alongside that phase's work.
 
 - **Scope:** feature-based architecture · server-first data · Better Auth · testing · SEO/a11y
-- **Distinct from:** `CLAUDE.md` (durable repo guidance, rewritten in Phase 8) and `README.md` (user-facing)
+- **Distinct from:** `CLAUDE.md` (durable repo guidance, rewritten in Phase 9) and `README.md` (user-facing)
 
 ---
 
@@ -484,6 +484,10 @@ them would have meant knowingly shipping a red build or re-breaking code being r
 
 ## Phase 6 — SEO, metadata and accessibility
 
+> **Done — merged as [PR #4](https://github.com/EliaGiolli/dashboard-crypto-next/pull/4)**
+> (`7295ce7`), together with the CI workflow, the unknown-coin soft 404 and the Vercel build fixes
+> under *Open items*.
+
 The app currently has **one** metadata export in the entire codebase (the root layout) — no
 per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 
@@ -653,23 +657,85 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 
 ---
 
-## Phase 7 — Write the tests
+## Phase 7 — Postgres (Neon on Vercel, local Postgres for dev)
+
+**Why:** the app stores users, sessions and the watchlist in SQLite (`file:./dev.db`). Vercel
+functions run on a read-only, per-instance filesystem, so on Vercel the build passes but sign-up,
+sign-in and the watchlist fail at runtime. It comes **before** the test phase so the E2E and
+integration suites are written against the final database.
+
+**Decisions taken:**
+
+- **Production and previews: Neon**, attached through Vercel → Storage (Vercel-managed
+  integration). It sets `DATABASE_URL` (pooled, for the app) and `DATABASE_URL_UNPOOLED` (direct,
+  for migrations) for Production and Development, and injects per-deployment values for previews,
+  each on its own `preview/<git-branch>` database branch.
+- **Local dev and tests: the local Postgres 18** (Windows service `postgresql-x64-18`, managed with
+  pgAdmin 4). pgAdmin is only a client: a database created there is unreachable from Vercel.
+- Databases are created **empty**; every table comes from `prisma migrate`, never by hand.
+- A **separate PR** from Phase 6.
+
+### Done by hand (outside the code)
+
+- [ ] pgAdmin 4 → local server → create empty databases `nexcoin_dev` and `nexcoin_test`
+- [ ] Vercel → Storage → create/connect a **Neon** database for Production, Preview (with "create
+      database branch for deployment" on) and Development
+- [ ] Vercel → Settings → Environment Variables → `BETTER_AUTH_SECRET` (new random value, ≥32
+      chars) for Production and Preview
+
+### Code
+
+- [ ] `prisma/schema.prisma`: `provider = "postgresql"`, keep `url = env("DATABASE_URL")` (pooled,
+      runtime). Models need no change: every type and constraint maps directly
+- [ ] `prisma.config.ts`: CLI on `DATABASE_URL_UNPOOLED ?? DATABASE_URL` (Neon's pooler cannot
+      run migrations; locally there is no pooler). Replaces Prisma 6's `directUrl`, since this
+      config already overrides the CLI URL
+- [ ] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
+      (`prisma migrate diff --from-empty --to-schema-datamodel --script`, so no shadow DB). No data
+      to keep: `dev.db` was reset in Phase 2
+- [ ] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
+- [ ] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
+      leftover `file:` URL fails fast); optional `DATABASE_URL_UNPOOLED`;
+      `BUILD_PLACEHOLDERS.DATABASE_URL` becomes a `postgresql://` placeholder
+- [ ] `vercel-build` script = `prisma migrate deploy && next build`, so each production and
+      preview deployment migrates its own Neon branch before building
+- [ ] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
+      (`nexcoin_test`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
+- [ ] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
+      `DATABASE_URL`
+- [ ] `.env.example` and local `.env`: `postgresql://postgres:<password>@localhost:5432/nexcoin_dev`
+      and `TEST_DATABASE_URL`. The local password never goes in a committed file
+- [ ] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
+      classic engine)
+
+### Verification
+
+- [ ] `prisma migrate deploy` against `nexcoin_dev`; the five tables visible in pgAdmin
+- [ ] typecheck, lint, `npm test` against `nexcoin_test`, leaving no `test_*` schema behind
+- [ ] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
+- [ ] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch and
+      sign-up works on the preview URL
+
+---
+
+## Phase 8 — Write the tests
 
 Written per-phase, consolidated here.
 
 - [ ] **Unit (`jsdom`)** — `shared/utils` formatters (`cn`, currency, percentage); chart data adapters from 3c; `features/crypto/lib` URL building and the currency param; `useAuthForm` validation via `renderHook`; client components (`FavoriteButton` optimistic flip, `AuthForm` error rendering, `AuthNavButton` both states) with `user-event`
-- [ ] **Integration (`node`)** — server actions against a throwaway SQLite DB: register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
+- [ ] **Integration (`node`)** — server actions against a throwaway Postgres schema (Phase 7): register → login → session; duplicate email rejected; `toggleFavorite` creates then deletes a row and respects the unique constraint; `toggleFavorite` errors when unauthenticated
 - [ ] **E2E (Playwright)** — `/` and `/crypto` render server-side with **zero** browser requests to `api.coingecko.com`; `/crypto/[id]` shows three charts with distinct gradient fills; register → lands on `/dashboard`, not a 404; star a coin → reload → still starred; logged out, `/dashboard` redirects via `proxy.ts`; logged out on `/crypto` shows a sign-in link
 - [ ] **Accessibility (axe)** — automated scan per route asserting no serious/critical violations. Locks in Phase 6: axe catches the dangling `aria-labelledby`, the contrast failures and the table header mismatch directly
 
 ---
 
-## Phase 8 — Documentation
+## Phase 9 — Documentation
 
 - [ ] Rewrite `CLAUDE.md` — it currently describes Next 15, the React Query provider, the Zustand store, the `components/layout` vs `shared` split and the hand-rolled cookie auth, all of which this work removes
 - [ ] New `CLAUDE.md` content: the `core`/`features`/`shared` layout and its dependency rule, separation-of-concerns and client/server-boundary conventions, Better Auth as the single auth path, the server-only data layer, the test commands, the Vitest/async-Server-Component limitation
 - [ ] Record the Server Function vs Server Action terminology and the deliberate `useFormStatus`/RHF decision, so a future session doesn't "fix" it by mixing paradigms
-- [ ] Update `README.md`'s now-wrong "Project Structure" and "Server-Side Architecture" sections
+- [x] Update `README.md`'s now-wrong "Project Structure" and "Server-Side Architecture" sections
+  - Rewritten after Phase 6 for what is true on `main`; revisit after Phases 7 and 8
 - [ ] Decide whether `ROADMAP.md` stays as a record or is removed once everything is checked
 
 ---
@@ -689,14 +755,28 @@ Run per phase, not only at the end.
 
 ## Git workflow
 
-- [x] `git checkout -b refactor/feature-architecture`
-- [ ] Commit per phase, ticking this file's boxes with that phase's work
-- [ ] `git push -u origin refactor/feature-architecture`
-- [ ] `gh pr create --base main`
-- [ ] Once typecheck, lint, unit, integration, E2E and a11y all pass: `gh pr merge --squash --delete-branch`
-- [ ] `git checkout main && git pull && git branch -d refactor/feature-architecture` — leaving only `main`
+One branch and one PR per phase (or per coherent group of phases), each merged into `main`:
 
-Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **EliaGiolli**.
+| Phase | Pull request |
+|---|---|
+| 3 | #2 `refactor/phase-3-server-data` |
+| 4–5 | #3 `feat/phase-4-5-watchlist-bug-sweep` |
+| 6 (+ CI, Vercel build fixes) | #4 `refactor/feature-architecture` |
+| 7 | *next — new branch from `main`* |
+
+For each phase:
+
+1. `git checkout main && git pull`, then `git checkout -b <type>/phase-N-<topic>`
+2. Commit per task, ticking this file's boxes with that task's work
+3. `git push -u origin <branch>` and `gh pr create --base main`
+4. Merge once CI (lint, typecheck, unit, integration, build) is green and the Vercel preview builds
+5. `git checkout main && git pull && git branch -d <branch>`, leaving only `main`
+
+> A local `main` once held a single snapshot commit with no history in common with GitHub's,
+> which blocked opening a PR until the work was replayed onto `origin/main`. Always branch from a
+> freshly pulled `main`.
+
+Remote is `EliaGiolli/dashboard-crypto-next`; `gh` authenticated as **EliaGiolli**.
 
 ---
 
@@ -722,11 +802,10 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **Eli
       server started without the secrets answers 500 and logs exactly the two missing ones
 - [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and
       Preview). The build passes without them, but **every page returns 500 at runtime** until they
-      are set
+      are set. With Phase 7, Neon's integration sets `DATABASE_URL` itself
 - [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
       filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
-      fail. Production needs a hosted database (Postgres: change the Prisma provider, add the
-      adapter, re-create migrations)
+      fail. → **Phase 7**
 
 - [x] ~~`.env` does not exist~~ — generated in Phase 0 with a locally created 32-byte secret,
       alongside a committed `.env.example`
@@ -734,5 +813,5 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` 2.69.0 authenticated as **Eli
       plus `lodash` and `defu`. `npm audit fix --force` would *downgrade* Prisma to 6.12.0, so it was
       left alone. Worth a look once Phase 2's Prisma work is done
 - [ ] **`NOTES/` deletion still uncommitted.** Left as intended (only `CLAUDE.md` was restored).
-      The RHF note's "always validate on server" rule gets folded into `CLAUDE.md` in Phase 8;
+      The RHF note's "always validate on server" rule gets folded into `CLAUDE.md` in Phase 9;
       Phase 2 implements it regardless
