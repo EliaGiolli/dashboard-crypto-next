@@ -608,7 +608,11 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
   - Done. `global-error.tsx` (which renders its own `<html>`) was already `lang='it'`; `og:locale` is `it_IT`
 - [x] `src/app/crypto/page.tsx:7` — `aria-labelledby="main-title"` points at an id **nothing in that subtree renders**; the region has no accessible name *(done in Phase 3)*
 - [x] `TableCryptoData` — the `columns` array renders **6** `<th>` cells but the "Volume totale" `<td>` is `hidden md:table-cell`, so on mobile every body row has **5** cells against 6 headers. Hide the matching `<th>` at the same breakpoint *(done in Phase 3)*
-- [~] `TableCryptoData` — the only heading is an `<h3>` outside the table, so `/crypto` has **no `<h1>`** and heading order starts at 3. `<h1>` added and the `<h3>` promoted to `<h2>` in Phase 3; **`<caption>` still to do**
+- [x] `TableCryptoData` — the only heading is an `<h3>` outside the table, so `/crypto` has **no `<h1>`** and heading order starts at 3. `<h1>` added and the `<h3>` promoted to `<h2>` in Phase 3; **`<caption>` still to do**
+  - `<caption>` added, visually hidden (`sr-only`): the `<h2>` already says it on screen. It names the
+    table and adds what the heading does not — what the columns hold and **which currency** the
+    figures are in, which was otherwise only implied by the currency symbol. Unit-tested via
+    `getByRole('table', { name })`
 - [x] `About.tsx` / `ChartView.tsx` — navigation as `<Button onClick={() => router.push('/crypto')}>`. A button is not a link: no middle-click, no open-in-new-tab, announced as "button". Both are now `<Link>` styled with `buttonVariants()` and are server components *(done in Phase 3)*
 - [ ] `error.tsx` / `crypto/error.tsx` — `text-slate-200` and `text-red-400` on `bg-red-200` both fail WCAG AA contrast; error text should be in an `aria-live`/`role="alert"` region
 - [x] Charts — Recharts output is inert to assistive tech. Each container is now `role="img"` with a meaningful `aria-label` *(done in Phase 3)*; **pairing the `/crypto` charts with the table as a text alternative is still to do**
