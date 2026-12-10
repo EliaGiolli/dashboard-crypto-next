@@ -29,7 +29,7 @@ export default defineConfig({
         },
       },
       {
-        // Server Functions against a real (throwaway) SQLite database.
+        // Server Functions against a real throwaway Postgres schema (one per file).
         extends: true,
         test: {
           name: 'integration',

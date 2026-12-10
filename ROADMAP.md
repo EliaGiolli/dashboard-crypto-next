@@ -677,9 +677,15 @@ integration suites are written against the final database.
 
 ### Done by hand (outside the code)
 
-- [ ] pgAdmin 4 → local server → create empty databases `nexcoin_dev` and `nexcoin_test`
-- [ ] Vercel → Storage → create/connect a **Neon** database for Production, Preview (with "create
-      database branch for deployment" on) and Development
+- [x] pgAdmin 4 → local server → create an empty database
+  - **One database, `nexcoin-db`** (owner role `nexcoin`, with `CREATEDB` for `migrate dev`'s
+    shadow database) instead of `nexcoin_dev` + `nexcoin_test`: the integration suite gets its
+    isolation from a throwaway schema per test file, not from a second database
+- [x] Vercel → Storage → create/connect a **Neon** database for Production and Preview (with
+      "create database branch for deployment" on for Preview only)
+  - **Not Development:** `vercel env pull` would overwrite the local `.env` with a Neon URL
+  - Env var prefix left empty, so the names are exactly `DATABASE_URL` / `DATABASE_URL_UNPOOLED`.
+    The integration also sets `AWS_*`, `NEON_*`, `PG*` and `POSTGRES_*`; nothing reads them
 - [ ] Vercel → Settings → Environment Variables → `BETTER_AUTH_SECRET` (new random value, ≥32
       chars) for Production and Preview
 
@@ -693,7 +699,7 @@ integration suites are written against the final database.
 - [x] Migrations: replace the two SQLite migrations and the `sqlite` lock with one Postgres `init`
       (`prisma migrate diff --from-empty --to-schema-datamodel --script`, so no shadow DB). No data
       to keep: `dev.db` was reset in Phase 2
-- [ ] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
+- [x] `core/lib/auth.ts`: `prismaAdapter(prisma, { provider: 'postgresql' })`
 - [x] `core/schema/parserSchema.ts`: `DATABASE_URL` must be `postgres://` / `postgresql://` (a
       leftover `file:` URL fails fast); optional `DATABASE_URL_UNPOOLED`;
       `BUILD_PLACEHOLDERS.DATABASE_URL` becomes a `postgresql://` placeholder
@@ -707,8 +713,15 @@ integration suites are written against the final database.
     building and answering 500. Connect Neon before the first preview of this branch
   - Verified locally against the local database: "No pending migrations to apply", then a green
     build with the same route table as before
-- [ ] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
-      (`nexcoin_test`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
+- [x] Integration tests: a throwaway **schema** (`?schema=test_<random>`) in `TEST_DATABASE_URL`
+      (`nexcoin-db`), `migrate deploy` in `beforeAll`, `DROP SCHEMA … CASCADE` in `afterAll`
+  - **One schema per test file**, not per run: the setup file runs once per file (files run one
+    at a time). The cached Prisma singleton is cleared first so no client outlives its schema
+  - `TEST_DATABASE_URL` is required and never falls back to `DATABASE_URL` (the dev database);
+    `.env` is read with Node's built-in `process.loadEnvFile()`, no dependency
+  - `DATABASE_URL_UNPOOLED=''` for the tests: empty counts as unset, and being defined it keeps
+    dotenv in `prisma.config.ts` from pulling a real direct URL in from `.env`
+  - Six consecutive green runs (14 tests), no `test_*` schema left behind, `public` untouched
 - [ ] CI: a `postgres:18` service container for `TEST_DATABASE_URL` and the build's
       `DATABASE_URL`
 - [ ] `.env.example` and local `.env`: `postgresql://postgres:<password>@localhost:5432/nexcoin_dev`
@@ -718,8 +731,10 @@ integration suites are written against the final database.
 
 ### Verification
 
-- [ ] `prisma migrate deploy` against `nexcoin_dev`; the five tables visible in pgAdmin
-- [ ] typecheck, lint, `npm test` against `nexcoin_test`, leaving no `test_*` schema behind
+- [x] `prisma migrate deploy` against `nexcoin-db`; the five tables present (checked with psql)
+- [x] typecheck, lint, `npm test` against `nexcoin-db`, leaving no `test_*` schema behind
+  - **This machine:** Vitest workers can die with a Node fatal "allocation failure" at ~25 MB of
+    heap when free RAM is low; it reproduces on the previous commit too. `--maxWorkers=2` is green
 - [ ] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
 - [ ] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch and
       sign-up works on the preview URL
