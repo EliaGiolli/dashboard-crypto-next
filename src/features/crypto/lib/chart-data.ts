@@ -60,3 +60,42 @@ export function toMarketsSeries(
     y: market[key],
   }))
 }
+
+export interface SeriesSummary {
+  first: SeriesPoint
+  last: SeriesPoint
+  min: SeriesPoint
+  max: SeriesPoint
+  /** Percent change from first to last; `null` when it starts at zero. */
+  changePercent: number | null
+}
+
+/**
+ * The handful of figures a sighted user reads off a time-series chart.
+ *
+ * The text alternative for the per-coin charts. A full data table is not one:
+ * seven days of CoinGecko data is ~168 hourly points, which no one listens to
+ * row by row. Start, end, low, high and the overall change are what the line
+ * actually shows. `null` for an empty series.
+ */
+export function summarizeSeries(points: readonly SeriesPoint[]): SeriesSummary | null {
+  if (points.length === 0) return null
+
+  const first = points[0]
+  const last = points[points.length - 1]
+  let min = first
+  let max = first
+
+  for (const point of points) {
+    if (point.y < min.y) min = point
+    if (point.y > max.y) max = point
+  }
+
+  return {
+    first,
+    last,
+    min,
+    max,
+    changePercent: first.y === 0 ? null : ((last.y - first.y) / first.y) * 100,
+  }
+}

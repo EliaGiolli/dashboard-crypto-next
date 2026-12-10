@@ -630,6 +630,16 @@ per-route titles, no `generateMetadata`, no sitemap, robots or OG image.
 - [ ] **Found while verifying:** the footer's GitHub and Twitter icon links have **no accessible
       name** (the snapshot lists them as bare `link`). Needs an `aria-label` each
 - [x] Charts — Recharts output is inert to assistive tech. Each container is now `role="img"` with a meaningful `aria-label` *(done in Phase 3)*; **pairing the `/crypto` charts with the table as a text alternative is still to do**
+  - **Done.** Every `ChartCard` now *requires* a `data` prop, rendered by `ChartDataTable` as a
+    native `<details>` ("Mostra i dati del grafico") holding a real `<table>` with an `sr-only`
+    caption. No client JS, no space used until opened, useful to sighted users wanting exact figures
+  - Landing-page markets charts: one row per coin, full (not compact) values — the same figures the
+    `/crypto` table shows
+  - Per-coin history charts: **a summary, not a row per point** — 7 days is ~168 hourly points,
+    which no one listens to row by row. Start, end, low, high (each with its day) and the change
+    over the period, from a pure `summarizeSeries()` in `lib/chart-data.ts`
+  - Unit-tested (`summarizeSeries`, the disclosure and its table). Verified in a browser on a
+    production build: `/` shows two 10-row tables, `/crypto/bitcoin` three 5-row summaries
 
 ---
 

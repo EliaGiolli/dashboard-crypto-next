@@ -1,9 +1,11 @@
-import type { Currency } from '@/shared/utils'
+import { formatCurrency, formatPercent, type Currency } from '@/shared/utils'
 
 import {
+  summarizeSeries,
   toMarketCapSeries,
   toPriceSeries,
   toVolumeSeries,
+  type SeriesPoint,
 } from '../../lib/chart-data'
 import type { MarketChartData } from '../../types'
 import { ChartCard } from './ChartCard'
@@ -15,6 +17,33 @@ interface CoinChartProps {
   coinId: string
   currency: Currency
   days: number
+}
+
+/**
+ * The text alternative for a history chart: what the line shows, as five
+ * rows. See `summarizeSeries` for why this is not a row per data point.
+ */
+function summaryData(
+  points: SeriesPoint[],
+  currency: Currency,
+  caption: string
+) {
+  const summary = summarizeSeries(points)
+  const money = (value: number) => formatCurrency(value, currency)
+
+  return {
+    caption,
+    headers: ['Dato', 'Valore'] as [string, string],
+    rows: summary
+      ? [
+          { label: `Inizio periodo (${summary.first.x})`, value: money(summary.first.y) },
+          { label: `Fine periodo (${summary.last.x})`, value: money(summary.last.y) },
+          { label: `Minimo (${summary.min.x})`, value: money(summary.min.y) },
+          { label: `Massimo (${summary.max.x})`, value: money(summary.max.y) },
+          { label: 'Variazione nel periodo', value: formatPercent(summary.changePercent) },
+        ]
+      : [],
+  }
 }
 
 /**
@@ -32,13 +61,20 @@ export function MarketCapSingleCrypto({
   currency,
   days,
 }: CoinChartProps) {
+  const series = toMarketCapSeries(data)
+
   return (
     <ChartCard
       title="Market Cap"
       subtitle={`Capitalizzazione di ${coinId} negli ultimi ${days} giorni`}
+      data={summaryData(
+        series,
+        currency,
+        `Riepilogo della capitalizzazione di ${coinId} negli ultimi ${days} giorni`
+      )}
     >
       <SeriesAreaChart
-        data={toMarketCapSeries(data)}
+        data={series}
         color="violet"
         currency={currency}
         yFormat="compact"
@@ -54,13 +90,20 @@ export function PriceHistoryChart({
   currency,
   days,
 }: CoinChartProps) {
+  const series = toPriceSeries(data)
+
   return (
     <ChartCard
       title="Prezzo Storico"
       subtitle={`Prezzo giornaliero di ${coinId} negli ultimi ${days} giorni`}
+      data={summaryData(
+        series,
+        currency,
+        `Riepilogo del prezzo di ${coinId} negli ultimi ${days} giorni`
+      )}
     >
       <SeriesAreaChart
-        data={toPriceSeries(data)}
+        data={series}
         color="emerald"
         currency={currency}
         yFormat="price"
@@ -76,13 +119,20 @@ export function VolumeHistoryChart({
   currency,
   days,
 }: CoinChartProps) {
+  const series = toVolumeSeries(data)
+
   return (
     <ChartCard
       title="Volume Storico"
       subtitle={`Volume giornaliero di ${coinId} negli ultimi ${days} giorni`}
+      data={summaryData(
+        series,
+        currency,
+        `Riepilogo del volume di ${coinId} negli ultimi ${days} giorni`
+      )}
     >
       <SeriesBarChart
-        data={toVolumeSeries(data)}
+        data={series}
         color="violet"
         currency={currency}
         yFormat="compact"
