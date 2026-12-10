@@ -478,7 +478,7 @@ them would have meant knowingly shipping a red build or re-breaking code being r
 - [x] `Footer.tsx:40` — `new Date().getFullYear()` during render is an unstable value that **blocks prerendering** under `cacheComponents` (found by the Phase 0 trial build). Hoist to module scope *(done in Phase 3)*
 - [x] `global-error.tsx:13` — its `<html>` element has no `lang` prop at all (found by the new jsx-a11y rule) *(already fixed in the working tree; rides along with Phase 3)*
 - [x] `crypto/[id]/page.tsx:21` — redundant `role="region"` on a `<section>` that already has that implicit role *(done in Phase 3)*
-- [x] Drop `pg` — a dependency, but the datasource is SQLite and nothing imports it. Re-add it with the Postgres adapter when the production datasource switches
+- [x] Drop `pg` — a dependency, but the datasource is SQLite and nothing imports it. ~~Re-add it with the Postgres adapter when the production datasource switches~~ — not needed: Prisma 6's classic engine connects to Postgres itself; `pg` is only for the driver-adapter setup (Phase 7)
 
 ---
 
@@ -736,8 +736,12 @@ integration suites are written against the final database.
     there is no pooler
   - Verified: a fresh copy of `.env.example` passes `envSchema`; `git grep` finds the local
     password in no tracked file
-- [ ] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
+- [x] Docs: README database sections, and drop the old "re-add `pg`" note (unneeded with Prisma's
       classic engine)
+  - README rewritten for the post-merge state: badge, status and stack rows, Quick Start (an empty
+    local Postgres + `migrate deploy`), the three database variables, a Database section per
+    environment, the Vercel setup (Neon, `vercel-build`, no `localhost` URL), CI, test counts
+  - The `pg` note in Phase 5 is struck through with the reason rather than deleted
 
 ### Verification
 
@@ -833,18 +837,20 @@ Remote is `EliaGiolli/dashboard-crypto-next`; `gh` authenticated as **EliaGiolli
       the full list, rather than signing sessions with a public placeholder. Real values are never
       overridden. Verified: a simulated Vercel production build with **no** variables passes; a
       server started without the secrets answers 500 and logs exactly the two missing ones
-- [ ] **Set `BETTER_AUTH_SECRET` and `DATABASE_URL` in the Vercel project** (Production and
-      Preview). The build passes without them, but **every page returns 500 at runtime** until they
-      are set. With Phase 7, Neon's integration sets `DATABASE_URL` itself
-- [ ] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
+- [ ] **Set `BETTER_AUTH_SECRET` in the Vercel project** (Production and Preview, Sensitive).
+      Until it is set, **every page returns 500 at runtime**. `DATABASE_URL` is done: Neon's
+      integration sets it (Phase 7)
+- [x] **SQLite cannot work on Vercel at runtime.** Functions run on a read-only, per-instance
       filesystem, so with a `file:` URL the build passes but sign-up, sign-in and the watchlist
-      fail. → **Phase 7**
+      fail. → **Fixed by Phase 7** (Neon)
 
 - [x] ~~`.env` does not exist~~ — generated in Phase 0 with a locally created 32-byte secret,
       alongside a committed `.env.example`
-- [ ] **`npm audit`: 6 high / 1 critical**, all transitive under Prisma (`effect`, `deepmerge-ts`)
-      plus `lodash` and `defu`. `npm audit fix --force` would *downgrade* Prisma to 6.12.0, so it was
-      left alone. Worth a look once Phase 2's Prisma work is done
+- [ ] **`npm audit`: 25 (1 low, 9 moderate, 11 high, 4 critical)** as of Phase 7 — up from 6 high /
+      1 critical. Critical: `next`, `better-auth`, `cross-spawn`, `tar`
+  - Everything except the Prisma chain has a **non-breaking** fix (`npm audit fix`)
+  - `prisma`, `@prisma/config`, `effect`, `deepmerge-ts` need **Prisma 7** (major: new client
+    generator and driver adapters), so that part is its own piece of work
 - [ ] **`NOTES/` deletion still uncommitted.** Left as intended (only `CLAUDE.md` was restored).
       The RHF note's "always validate on server" rule gets folded into `CLAUDE.md` in Phase 9;
       Phase 2 implements it regardless
