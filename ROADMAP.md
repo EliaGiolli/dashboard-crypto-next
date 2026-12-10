@@ -749,7 +749,9 @@ integration suites are written against the final database.
 - [x] typecheck, lint, `npm test` against `nexcoin-db`, leaving no `test_*` schema behind
   - **This machine:** Vitest workers can die with a Node fatal "allocation failure" at ~25 MB of
     heap when free RAM is low; it reproduces on the previous commit too. `--maxWorkers=2` is green
-- [ ] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
+- [x] Production build locally: sign up, sign in, star a coin, reload, row visible in pgAdmin
+  - Checked by hand on localhost against `nexcoin-db`: register, login, add and remove coins from
+    the watchlist; the rows confirmed in pgAdmin
 - [ ] PR: CI green on the Postgres service; the Vercel preview migrates its Neon branch and
       sign-up works on the preview URL
 
